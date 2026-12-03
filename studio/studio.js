@@ -21,7 +21,13 @@ import {
   createTreeCollar,
   createLightGarland,
   createInteractionGuides,
+  createCelebrationAura,
+  createFriendNoteHalos,
 } from './decor.js';
+import {
+  createSocialController,
+  isOrnamentLocked,
+} from './social.js';
 
 const studioUrl = path => new URL(path, import.meta.url).href;
 const $ = selector => document.querySelector(selector);
@@ -64,7 +70,7 @@ const tray = setupTray(
 );
 
 const worlds = createWorldManager(worldsRoot);
-let renderer, draft, garland, guides, selected, material, gesture, fullscreen;
+let renderer, draft, garland, guides, celebrationAura, friendHalos, social, photoCard, selected, material, gesture, fullscreen;
 let busy = false;
 let autoOrbit = false;
 let mode = 'turn';
@@ -395,7 +401,10 @@ function rebuild(immediateMood = false) {
   ornamentAnims.clear();
   applyWorldMood(draft.backdrop, immediateMood);
   const nowSec = performance.now() / 1000;
+  const usedSites = new Set();
   for (const { key, site } of draft.items) {
+    if (!models[key] || !sites[site]) continue;
+    usedSites.add(site);
     const model = models[key].clone();
     model.userData.site = site;
     model.position.copy(localPoint(sites[site]));
@@ -408,6 +417,33 @@ function rebuild(immediateMood = false) {
       model.scale.setScalar(0.08);
     }
   }
+
+  // Render friend-hung 3D ornaments with glowing golden note beacons in Social Tree mode
+  const friendHaloPoints = [];
+  const friendNotes = social?.getFriendNotes?.() || [];
+  for (const note of friendNotes) {
+    const key = note.ornamentKey;
+    const site = note.site;
+    if (!models[key] || !sites[site]) continue;
+    const model = models[key].clone();
+    model.userData.site = site;
+    model.userData.noteId = note.id;
+    const p = localPoint(sites[site]);
+    // Slight outward offset if sharing a spot with an owner ornament
+    if (usedSites.has(site)) {
+      p.multiplyScalar(1.06);
+      p.y += 0.04;
+    }
+    model.position.copy(p);
+    const baseYaw = Math.atan2(model.position.x, model.position.z);
+    model.rotation.y = baseYaw;
+    model.userData.baseYaw = baseYaw;
+    (type(key) === 'floor' ? floorItems : ornaments).add(model);
+    friendHaloPoints.push(worldPoint(sites[site]));
+  }
+  friendHalos?.setPoints(friendHaloPoints);
+  celebrationAura?.setActive(Boolean(social?.isLitUp?.()));
+
   lastPlacedSite = null;
   renderLights();
   controls();
@@ -427,6 +463,7 @@ function controls() {
   const fsOrn = $('#fs-ornaments');
   if (fsOrn) fsOrn.classList.toggle('has-material', Boolean(material));
   refreshSpots();
+  syncOrnamentCursor();
 }
 
 function screenPos(site) {
@@ -445,15 +482,21 @@ function nearest(x, y) {
   return best;
 }
 
-function hit(x, y) {
+function hitOrnament(x, y) {
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new T.Vector2(2 * (x - r.left) / r.width - 1, 1 - 2 * (y - r.top) / r.height), camera);
   for (const intersection of ray.intersectObjects([...ornaments.children, ...floorItems.children], true)) {
     let obj = intersection.object;
     while (obj.parent !== ornaments && obj.parent !== floorItems) obj = obj.parent;
-    if (facesPlayer(sites[obj.userData.site])) return obj.userData.site;
+    if (facesPlayer(sites[obj.userData.site])) {
+      return { site: obj.userData.site, noteId: obj.userData.noteId || null };
+    }
   }
   return null;
+}
+
+function hit(x, y) {
+  return hitOrnament(x, y)?.site ?? null;
 }
 
 function place(site) {
@@ -480,11 +523,64 @@ function setMode(next) {
   controls();
 }
 
+const ornamentCursor = document.createElement('div');
+ornamentCursor.className = 'ornament-cursor';
+ornamentCursor.setAttribute('aria-hidden', 'true');
+ornamentCursor.hidden = true;
+const ornamentCursorImg = document.createElement('img');
+ornamentCursorImg.alt = '';
+ornamentCursor.append(ornamentCursorImg);
+canvas.parentElement?.append(ornamentCursor);
+
+let cursorKey = null;
+let pointerInsideCanvas = false;
+let lastPointerPos = null;
+
+function syncOrnamentCursor() {
+  const showCursor = Boolean(material && !gesture?.drag);
+  canvas.classList.toggle('has-ornament-cursor', showCursor);
+  if (material && cursorKey !== material) {
+    cursorKey = material;
+    ornamentCursorImg.src = studioUrl('../assets/' + material + '.webp');
+  }
+  const active = Boolean(showCursor && pointerInsideCanvas && lastPointerPos);
+  ornamentCursor.hidden = !active;
+  if (!active) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = lastPointerPos.clientX - rect.left;
+  const y = lastPointerPos.clientY - rect.top;
+  ornamentCursor.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  const onSpot = Boolean(draft && nearest(lastPointerPos.clientX, lastPointerPos.clientY) != null);
+  ornamentCursor.classList.toggle('is-ready', onSpot);
+}
+
 const fingers = new Map();
 const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
 
+canvas.addEventListener('pointerenter', e => {
+  if (e.pointerType !== 'mouse') return;
+  pointerInsideCanvas = true;
+  lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
+  syncOrnamentCursor();
+});
+
+canvas.addEventListener('pointerleave', e => {
+  if (e.pointerType !== 'mouse') return;
+  pointerInsideCanvas = false;
+  syncOrnamentCursor();
+});
+
+window.addEventListener('blur', () => {
+  pointerInsideCanvas = false;
+  syncOrnamentCursor();
+});
+
 canvas.addEventListener('pointerdown', e => {
   if (!draft || e.button !== 0) return;
+  if (e.pointerType !== 'mouse') {
+    pointerInsideCanvas = false;
+    syncOrnamentCursor();
+  }
   stopOrbit();
   canvas.setPointerCapture(e.pointerId);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -503,6 +599,11 @@ canvas.addEventListener('pointerdown', e => {
 });
 
 canvas.addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') {
+    pointerInsideCanvas = true;
+    lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
+    syncOrnamentCursor();
+  }
   if (!gesture || !fingers.has(e.pointerId)) return;
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (gesture.pinch) {
@@ -513,7 +614,10 @@ canvas.addEventListener('pointermove', e => {
   }
   const dx = e.clientX - gesture.x, dy = e.clientY - gesture.y;
   if (Math.hypot(dx, dy) < 6 && !gesture.drag) return;
-  gesture.drag = true;
+  if (!gesture.drag) {
+    gesture.drag = true;
+    syncOrnamentCursor();
+  }
   if (gesture.orbiting) {
     targetAzimuth = gesture.yaw - dx * 0.0085;
     targetElevation = clamp(gesture.elevation + dy * 0.003, -0.035, 0.48);
@@ -525,6 +629,20 @@ canvas.addEventListener('pointermove', e => {
 
 function end(e, cancel) {
   if (!fingers.delete(e.pointerId) || !gesture) return;
+  if (!cancel && !gesture.pinch && !gesture.drag && social?.isSocialMode?.()) {
+    const picked = hitOrnament(e.clientX, e.clientY);
+    if (picked?.noteId) {
+      const note = social.getFriendNotes().find(n => n.id === picked.noteId);
+      if (note) {
+        audio.playSoftClick();
+        social.openNoteReader(note);
+        if (!fingers.size) gesture = null;
+        pointerInsideCanvas = false;
+        syncOrnamentCursor();
+        return;
+      }
+    }
+  }
   if (!cancel && !gesture.pinch && mode === 'edit') {
     if (material) {
       if (!gesture.drag) place(nearest(e.clientX, e.clientY));
@@ -541,6 +659,11 @@ function end(e, cancel) {
     }
   }
   if (!fingers.size) gesture = null;
+  if (e.pointerType === 'mouse') {
+    lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
+    pointerInsideCanvas = !cancel && document.elementFromPoint(e.clientX, e.clientY) === canvas;
+    syncOrnamentCursor();
+  }
 }
 
 canvas.onpointerup = e => end(e, false);
@@ -578,6 +701,7 @@ function setupLighting() {
 
   tree.add(createTreeCollar());
   garland = createLightGarland(tree);
+  celebrationAura = createCelebrationAura(tree);
 }
 
 function pictureButton(className, asset) {
@@ -620,13 +744,27 @@ function syncAudioButtons() {
  */
 function applyLanguage() {
   const tr = t();
+  if (tr.pageTitle) document.title = tr.pageTitle;
   $('.brand-copy h1').textContent = tr.brandTitle;
   $('.brand-copy p').textContent = tr.brandSub;
-  $('.studio-link').textContent = tr.link2d;
+  const link2dEl = $('.studio-link'); if (link2dEl) link2dEl.textContent = tr.link2d;
   $('#show-help').textContent = tr.help;
   $('#show-works').textContent = tr.works;
   if ($('#share-tree')) $('#share-tree').textContent = tr.share;
-  if ($('#toggle-lang')) $('#toggle-lang').textContent = i18n.lang === 'zh' ? 'EN' : '中文';
+  if ($('#discover-trees')) $('#discover-trees').textContent = tr.discoverBtn;
+  if ($('#gift-reel-link')) $('#gift-reel-link').textContent = tr.giftReelLink;
+  if ($('#world-tree-link')) {
+    const wtLink = $('#world-tree-link');
+    wtLink.textContent = tr.worldTreeLink;
+    let inParentSite = false;
+    try {
+      inParentSite = window.self !== window.top && /decomytree\.christmas/i.test(document.referrer || '');
+    } catch { inParentSite = true; }
+    if (inParentSite) {
+      wtLink.href = 'https://decomytree.christmas/world-tree';
+      wtLink.target = '_top';
+    }
+  }
   const photoLabel = $('#photo .btn-label');
   if (photoLabel) photoLabel.textContent = tr.photo;
   $('#tree-title').textContent = tr.chooseTree;
@@ -713,6 +851,7 @@ function applyLanguage() {
   if ($('[data-photo-style=card]')) $('[data-photo-style=card]').textContent = tr.photoStyleCard;
   if ($('[data-photo-ratio=wide]')) $('[data-photo-ratio=wide]').textContent = tr.photoRatioWide;
   if ($('[data-photo-ratio=portrait]')) $('[data-photo-ratio=portrait]').textContent = tr.photoRatioPortrait;
+  if ($('[data-photo-ratio=story]')) $('[data-photo-ratio=story]').textContent = tr.photoRatioStory;
   if ($('#card-greeting-label')) $('#card-greeting-label').textContent = tr.photoGreetingLabel;
   const greetInput = $('#card-greeting');
   if (greetInput && (!greetInput.value || greetInput.dataset.auto === 'true')) {
@@ -729,10 +868,11 @@ function applyLanguage() {
   if ($('#saved').textContent) $('#saved').textContent = tr.draftSaved;
   if (draft) renderLights();
   if (mode === 'turn' && !autoOrbit) say(tr.hintOrbit);
+  social?.renderHud?.();
 }
 
 /**
- * Photo & Holiday Greeting Card Dialog controller.
+ * Photo & Holiday Greeting Card / 9:16 Viral Story Poster Dialog controller.
  */
 function setupPhotoCardDialog() {
   const dialog = $('#photo-dialog');
@@ -743,17 +883,33 @@ function setupPhotoCardDialog() {
   let capturedCanvas = null;
   let photoStyle = 'card';
   let photoRatio = 'portrait';
+  let storyMeta = null;
 
   function renderPreview() {
     if (!capturedCanvas) return;
     const now = new Date();
     const dateText = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')}`;
+    const activeSocial = storyMeta || (social?.isSocialMode?.() ? (() => {
+      const st = social.getState();
+      return st.tree ? {
+        ownerName: st.tree.ownerName,
+        notesCount: st.tree.notesCount,
+        goalNotes: st.goalNotes,
+        shortCode: st.tree.code,
+        shareUrl: `${location.origin}${location.pathname}?t=${st.tree.id}&s=story`,
+        unlocked: st.unlocked,
+      } : null;
+    })() : null);
+
     composePhotoCard(previewCanvas, capturedCanvas, {
       style: photoStyle,
       ratio: photoRatio,
       greeting: greetingInput?.value || t().photoGreetingDefault,
       title: t().brandTitle,
       dateText,
+      lang: i18n.lang,
+      siteHost: location.host || 'decomytree.christmas',
+      ...(activeSocial || {}),
     });
     for (const b of document.querySelectorAll('[data-photo-style]')) {
       b.setAttribute('aria-pressed', String(b.dataset.photoStyle === photoStyle));
@@ -765,16 +921,21 @@ function setupPhotoCardDialog() {
     if (statusEl) statusEl.hidden = true;
   }
 
-  function openPhotoDialog() {
+  function openPhotoDialog(opts = {}) {
     stopOrbit();
     guides.setVisible(false);
     renderer.render(scene, camera);
-    // Snapshot current crisp WebGL frame onto an offscreen canvas immediately
     capturedCanvas = document.createElement('canvas');
     capturedCanvas.width = canvas.width;
     capturedCanvas.height = canvas.height;
     capturedCanvas.getContext('2d').drawImage(canvas, 0, 0);
     refreshSpots();
+
+    storyMeta = opts && typeof opts === 'object' && opts.storyMeta ? opts.storyMeta : null;
+    if (opts && opts.ratio) {
+      photoStyle = 'card';
+      photoRatio = opts.ratio;
+    }
 
     if (dialog) {
       renderPreview();
@@ -794,7 +955,9 @@ function setupPhotoCardDialog() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = photoStyle === 'card' ? 'christmas-tree-card-3d.png' : 'christmas-tree-3d.png';
+      a.download = photoStyle === 'card'
+        ? (photoRatio === 'story' ? 'christmas-tree-story-9x16.png' : 'christmas-tree-card-3d.png')
+        : 'christmas-tree-3d.png';
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
     }, 'image/png');
@@ -815,10 +978,14 @@ function setupPhotoCardDialog() {
   return { open: openPhotoDialog };
 }
 
-async function copyShareLink() {
+function buildSnapshotShareUrl() {
   const hash = encodeShareHash(activeTree, draft, itemKeys);
-  const url = `${location.origin}${location.pathname}${hash}`;
   try { window.history.replaceState(null, '', hash); } catch {}
+  return `${location.origin}${location.pathname}${hash}`;
+}
+
+async function copyShareLink() {
+  const url = buildSnapshotShareUrl();
   try {
     await navigator.clipboard.writeText(url);
     say(t().hintShareCopied);
@@ -826,6 +993,41 @@ async function copyShareLink() {
     say(t().hintShareReady);
   }
   audio.playSoftClick();
+}
+
+function refreshLockBadges() {
+  for (const tile of document.querySelectorAll('#palette [data-key]')) {
+    const key = tile.dataset.key;
+    const locked = isOrnamentLocked(key);
+    tile.classList.toggle('is-locked', locked);
+    tile.title = locked ? `${itemName(key)} · Share once to unlock` : '';
+  }
+}
+
+function pickOrnament(key, unlockedNow = false) {
+  if (isOrnamentLocked(key)) {
+    audio.playSoftClick();
+    social?.openUnlockHintDialog(key);
+    return;
+  }
+  if (!models[key]) say(t().hintLoadingItem(itemName(key)));
+  change(() => loadItem(key), () => {
+    mode = 'edit'; material = key; selected = null;
+    tray.picked(key);
+    // On small/mobile screens in fullscreen, auto-collapse the ornament popover right after picking
+    // so the full 3D tree is immediately unobstructed for orbiting and hanging!
+    if (document.body.classList.contains('fs-palette-open') && matchMedia('(max-width: 780px), (max-height: 520px)').matches) {
+      setFullscreenPalette(false);
+    }
+    const displayName = itemName(key);
+    const placeHint = type(key) === 'top'
+      ? t().hintPlaceTop
+      : type(key) === 'floor'
+        ? t().hintPlaceFloor
+        : t().hintPlaceBranch(displayName);
+    say(unlockedNow ? `🎉 Shared! All bonus ornaments unlocked — ${placeHint}` : placeHint);
+    controls();
+  });
 }
 
 function bind() {
@@ -899,25 +1101,7 @@ function bind() {
     span.textContent = name;
     b.append(span);
     b.dataset.key = key;
-    b.onclick = () => {
-      if (!models[key]) say(t().hintLoadingItem(itemName(key)));
-      change(() => loadItem(key), () => {
-        mode = 'edit'; material = key; selected = null;
-        tray.picked(key);
-        // On small/mobile screens in fullscreen, auto-collapse the ornament popover right after picking
-        // so the full 3D tree is immediately unobstructed for orbiting and hanging!
-        if (document.body.classList.contains('fs-palette-open') && matchMedia('(max-width: 780px), (max-height: 520px)').matches) {
-          setFullscreenPalette(false);
-        }
-        const displayName = itemName(key);
-        say(type(key) === 'top'
-          ? t().hintPlaceTop
-          : type(key) === 'floor'
-            ? t().hintPlaceFloor
-            : t().hintPlaceBranch(displayName));
-        controls();
-      });
-    };
+    b.onclick = () => pickOrnament(key);
     $('#palette').append(b);
   }
   $('#turn').onclick = () => setMode('turn');
@@ -967,16 +1151,28 @@ function bind() {
   };
   if ($('#toggle-audio')) $('#toggle-audio').onclick = toggleSound;
   if ($('#fs-audio')) $('#fs-audio').onclick = toggleSound;
-  if ($('#share-tree')) $('#share-tree').onclick = copyShareLink;
-  if ($('#toggle-lang')) $('#toggle-lang').onclick = () => { i18n.toggle(); applyLanguage(); };
-
+  if ($('#share-tree')) {
+    $('#share-tree').onclick = () => {
+      stopOrbit();
+      audio.playSoftClick();
+      if (social?.isSocialMode()) social.openShareDialog();
+      else social?.openCreateTreeDialog();
+    };
+  }
+  if ($('#discover-trees')) {
+    $('#discover-trees').onclick = () => {
+      stopOrbit();
+      audio.playSoftClick();
+      social?.openDiscoverDialog();
+    };
+  }
   $('#show-help').addEventListener('click', stopOrbit);
   $('#show-works').addEventListener('click', stopOrbit);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopOrbit(); });
 
-  const photoCard = setupPhotoCardDialog();
-  $('#photo').onclick = photoCard.open;
-  if ($('#fs-photo')) $('#fs-photo').onclick = photoCard.open;
+  photoCard = setupPhotoCardDialog();
+  $('#photo').onclick = () => photoCard.open();
+  if ($('#fs-photo')) $('#fs-photo').onclick = () => photoCard.open();
 }
 
 let lastNow = 0;
@@ -1071,6 +1267,8 @@ function animate(now) {
     worlds.update(animClock);
     garland.update(animClock);
     guides.update(animClock);
+    celebrationAura?.update(animClock);
+    friendHalos?.update(animClock);
   }
 
   renderer.render(scene, camera);
@@ -1100,7 +1298,46 @@ async function start() {
   }
 
   guides = createInteractionGuides(scene, sites.length);
+  friendHalos = createFriendNoteHalos(scene, 140);
   setupLighting();
+
+  social = createSocialController({
+    i18n,
+    audio,
+    getStudioState: () => ({ activeTree, draft, sites, itemName }),
+    applyRemoteTree: async (treeData, notes) => {
+      const targetKey = Object.hasOwn(trees, treeData.treeKey) ? treeData.treeKey : 'pine';
+      const remoteDraft = restoreTree(targetKey, {
+        light: treeData.light,
+        backdrop: treeData.backdrop,
+        items: treeData.items,
+      });
+      const noteKeys = [...new Set((notes || []).map(n => n.ornamentKey).filter(k => Object.hasOwn(items, k)))];
+      await Promise.all([ensureDraft(targetKey, remoteDraft), ...noteKeys.map(loadItem)]);
+      activeTree = targetKey;
+      draft = remoteDraft;
+      for (const [id, crown] of Object.entries(crowns)) crown.visible = id === targetKey;
+      garland.setScale(treeWidth(), treeHeight());
+      mode = 'turn'; material = null; selected = null;
+      rebuild(true);
+      say(`Visiting ${treeData.ownerName}’s 3D tree — tap glowing ornaments to view notes!`);
+    },
+    enterSoloMode: () => {
+      const localKey = loadDrafts();
+      change(() => ensureDraft(localKey, drafts[localKey]), () => {
+        switchTree(localKey);
+        say(t().hintOrbit);
+      });
+    },
+    openStoryPoster: storyMeta => {
+      photoCard?.open({ ratio: 'story', storyMeta });
+    },
+    onUnlockChange: refreshLockBadges,
+    onPickOrnament: pickOrnament,
+    getShareUrl: buildSnapshotShareUrl,
+    say,
+    copyFallbackHash: copyShareLink,
+  });
 
   let key = loadDrafts();
   let loadedFromShare = false;
@@ -1114,6 +1351,7 @@ async function start() {
 
   await ensureDraft(key, drafts[key]);
   bind();
+  refreshLockBadges();
   switchTree(key, false);
   rebuild(true);
   applyLanguage();
@@ -1131,10 +1369,13 @@ async function start() {
     }),
   });
 
-  for (const selector of ['#turn', '#edit', '#photo', '#show-works', '#auto-orbit', '#fullscreen', '#share-tree', '#toggle-audio']) {
+  for (const selector of ['#turn', '#edit', '#photo', '#show-works', '#auto-orbit', '#fullscreen', '#share-tree', '#discover-trees', '#toggle-audio']) {
     const el = $(selector);
     if (el) el.disabled = false;
   }
+
+  // Boot into a live 3D Social Tree if ?t=..., ?tree=..., or ?code=... is present in URL
+  await social.bootFromUrl();
 
   fullscreen = setupFullscreen($('#fullscreen'), () => {
     if (!document.body.classList.contains('is-fullscreen')) setFullscreenPalette(false);

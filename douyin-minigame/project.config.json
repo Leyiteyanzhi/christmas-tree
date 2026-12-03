@@ -1,0 +1,20 @@
+{
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "postcss": false,
+    "minified": true,
+    "newFeature": true
+  },
+  "appid": "touristappid",
+  "projectname": "christmas-tree-3d-douyin",
+  "compileType": "game",
+  "libVersion": "latest",
+  "packOptions": {
+    "ignore": [
+      { "type": "file", "value": "README.md" },
+      { "type": "file", "value": "dev-preview.html" },
+      { "type": "folder", "value": "docs" }
+    ]
+  }
+}

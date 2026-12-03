@@ -1,0 +1,28 @@
+{
+  "description": "雪夜圣诞树 3D 微信小游戏工程配置",
+  "packOptions": {
+    "ignore": [
+      { "type": "file", "value": "README.md" },
+      { "type": "folder", "value": "docs" }
+    ]
+  },
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": false,
+    "minified": true,
+    "newFeature": true,
+    "checkSiteMap": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  },
+  "compileType": "game",
+  "libVersion": "3.7.0",
+  "appid": "touristappid",
+  "projectname": "christmas-tree-3d-wechat",
+  "condition": {}
+}

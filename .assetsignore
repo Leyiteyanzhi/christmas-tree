@@ -1,6 +1,7 @@
 .git
 .gitignore
 .assetsignore
+.DS_Store
 .wrangler
 .dev.vars
 node_modules
@@ -13,3 +14,8 @@ package-lock.json
 pnpm-lock.yaml
 yarn.lock
 art
+worker
+migrations
+douyin-minigame
+wechat-minigame
+wechat-minigame.zip

@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1824">
+  <meta name="description" content="Deco My Tree World Edition: join players worldwide to decorate a giant 10,000-spot 3D Christmas tree. Hang your ornament, leave a holiday wish, and share a direct 3D link.">
+  <title>Deco My Tree · 10,000-Spot 3D World Christmas Tree</title>
+  <link rel="icon" href="../assets/star.webp">
+  <link rel="stylesheet" href="./world-tree.css">
+  <script type="module" src="./world-tree.js"></script>
+  <script>
+    (function () {
+      try {
+        if (window.self !== window.top) return;
+        var s = document.createElement('script');
+        s.defer = true;
+        s.src = 'https://www.pvuv.ai/f.js';
+        s.setAttribute('data-site', 'WqALTgXX');
+        s.setAttribute('data-api', 'https://in.pvuv.ai');
+        document.head.appendChild(s);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="world-canvas" aria-label="Interactive 3D World Christmas Tree with 10,000 shared ornament spots"></canvas>
+
+    <div id="loading" class="loading-overlay">
+      <div class="loading-card">
+        <span class="loading-star" aria-hidden="true">✦</span>
+        <p id="loading-text" role="status">Lighting up the 10,000-spot Giant Tree…</p>
+      </div>
+    </div>
+
+    <!-- Top HUD -->
+    <header class="hud-top">
+      <div class="hud-brand">
+        <a id="back-studio" class="glass-btn back-link" href="../" title="Solo 3D Studio">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+          <span id="back-studio-label">Solo 3D Studio</span>
+        </a>
+        <div class="brand-text">
+          <h1 id="brand-title">World Christmas Tree</h1>
+          <p id="brand-sub">10,000-Spot Collaborative 3D Tree</p>
+        </div>
+      </div>
+
+      <div class="progress-pill glass-panel" aria-live="polite">
+        <div class="progress-row">
+          <span class="spark" aria-hidden="true">✦</span>
+          <strong id="hung-counter">0 / 10,000 lit</strong>
+          <span id="remaining-counter" class="progress-sub">10,000 open</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="10000" aria-valuenow="0" id="progress-bar-wrap">
+          <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <form id="jump-form" class="jump-form glass-panel" autocomplete="off">
+          <span class="hash" aria-hidden="true">#</span>
+          <input id="jump-input" type="number" min="1" max="10000" inputmode="numeric" placeholder="Slot #1-10000" aria-label="Jump to slot number">
+          <button type="submit" id="jump-btn">Go</button>
+        </form>
+        <button type="button" id="btn-my" class="glass-btn" aria-haspopup="dialog">
+          <span id="btn-my-label">My Spots</span>
+          <span id="my-badge" class="badge" hidden>0</span>
+        </button>
+        <button type="button" id="btn-card" class="glass-btn" aria-haspopup="dialog" title="Holiday Card">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h3l1.5-2h5L16 7h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg>
+          <span class="hide-sm" id="btn-card-label">Holiday Card</span>
+        </button>
+        <button type="button" id="btn-audio" class="glass-btn icon-only" aria-pressed="false" title="Ambience">
+          <svg class="icon-off" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 5 6m0-6-5 6"/></svg>
+          <svg class="icon-on" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
+        </button>
+        <button type="button" id="btn-fullscreen" class="glass-btn icon-only" aria-pressed="false" title="Fullscreen" aria-label="Fullscreen">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Right Elevation Rail (scan smoothly from base plinth to summit star) -->
+    <aside class="elevation-rail glass-panel" aria-label="Tree height view">
+      <span class="rail-icon" title="Summit" aria-hidden="true">★</span>
+      <input id="height-slider" type="range" min="2.6" max="18.6" step="0.1" value="10.0" orient="vertical" aria-label="Tree height">
+      <span class="rail-icon" title="Base" aria-hidden="true">🎄</span>
+    </aside>
+
+    <!-- Floating Live Global Activity Ticker -->
+    <button type="button" id="live-ticker" class="live-ticker glass-panel" aria-live="polite" hidden>
+      <span class="ticker-dot" aria-hidden="true"></span>
+      <span id="ticker-text"></span>
+    </button>
+
+    <!-- Selected Ornament Inspect Card -->
+    <section id="inspect-card" class="inspect-card glass-panel" aria-live="polite" hidden>
+      <div class="inspect-head">
+        <div class="inspect-icon" id="inspect-icon"></div>
+        <div class="inspect-meta">
+          <div class="inspect-slot-row">
+            <span class="slot-chip" id="inspect-slot">#1,042</span>
+            <span class="orn-type" id="inspect-orn-name"></span>
+          </div>
+          <div class="inspect-author">
+            <span id="inspect-flag">🌍</span>
+            <strong id="inspect-nick"></strong>
+            <span class="inspect-time" id="inspect-time"></span>
+          </div>
+        </div>
+        <button type="button" id="inspect-close" class="close-x" aria-label="Close">×</button>
+      </div>
+      <p class="inspect-wish" id="inspect-wish"></p>
+      <div class="inspect-actions" id="inspect-hung-actions">
+        <button type="button" id="inspect-like" class="pill-action">
+          <span class="heart" aria-hidden="true">♥</span>
+          <span id="inspect-like-label">Light Up</span>
+          <strong id="inspect-like-count">0</strong>
+        </button>
+        <button type="button" id="inspect-copy" class="pill-action">Copy Direct Link</button>
+        <button type="button" id="inspect-card-btn" class="pill-action accent">Save Holiday Card</button>
+        <button type="button" id="inspect-golden" class="pill-action accent">✨ Golden Halo</button>
+      </div>
+      <div class="inspect-actions" id="inspect-empty-actions" hidden>
+        <button type="button" id="inspect-hang-here" class="primary-cta small">✦ Hang Here</button>
+      </div>
+    </section>
+
+    <!-- Bottom Action Dock & Status Hint -->
+    <div class="hud-bottom">
+      <p id="hint-banner" class="hint-banner" aria-live="polite"></p>
+      <div class="action-dock glass-panel">
+        <button type="button" id="btn-hang" class="primary-cta">
+          <span aria-hidden="true">✦</span>
+          <span id="btn-hang-label">Hang My Ornament</span>
+        </button>
+        <div class="dock-divider" aria-hidden="true"></div>
+        <button type="button" id="btn-find-spot" class="dock-btn" title="Another open spot">
+          <span id="btn-find-label">Another Spot</span>
+        </button>
+        <button type="button" id="btn-lights" class="dock-btn" title="Switch lights">
+          <span aria-hidden="true">✧</span>
+          <span id="btn-lights-label">Warm</span>
+        </button>
+        <button type="button" id="btn-orbit" class="dock-btn" aria-pressed="true">
+          <span id="btn-orbit-label">Pause</span>
+        </button>
+        <button type="button" id="btn-reset" class="dock-btn">
+          <span id="btn-reset-label">Full View</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <!-- Hang Ornament Modal -->
+  <dialog id="hang-dialog" class="modal-dialog" aria-labelledby="hang-title">
+    <div class="modal-head">
+      <div>
+        <h2 id="hang-title">Hang Your Ornament</h2>
+        <div class="modal-slot-bar">
+          <span class="slot-chip" id="hang-slot-badge">Slot #1</span>
+          <button type="button" id="hang-reroll" class="link-btn">Another Spot ↻</button>
+        </div>
+      </div>
+      <button type="button" class="close-x" data-close-dialog="hang-dialog" aria-label="Close">×</button>
+    </div>
+
+    <form id="hang-form" class="hang-form">
+      <div class="form-section">
+        <label class="section-label" id="lbl-ornament">1. Choose a 3D Ornament</label>
+        <div id="ornament-grid" class="ornament-grid" role="radiogroup"></div>
+      </div>
+
+      <div class="form-section">
+        <div class="label-row">
+          <label class="section-label" for="nickname-input" id="lbl-nickname">2. Your Name (max 16 chars)</label>
+          <span id="nick-count" class="char-count">0 / 16</span>
+        </div>
+        <input id="nickname-input" type="text" maxlength="16" required autocomplete="nickname" placeholder="e.g. Alex / Snowfox">
+      </div>
+
+      <div class="form-section">
+        <label class="section-label" id="lbl-wish">3. Choose a Holiday Wish</label>
+        <div id="wish-list" class="wish-list" role="radiogroup"></div>
+      </div>
+
+      <p id="hang-error" class="form-error" role="alert" hidden></p>
+
+      <div class="modal-footer">
+        <button type="button" class="ghost-btn" data-close-dialog="hang-dialog" id="btn-cancel-hang">Cancel</button>
+        <button type="submit" class="primary-cta" id="btn-submit-hang">✦ Hang on World Tree</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Celebration & Share Modal -->
+  <dialog id="celebrate-dialog" class="modal-dialog compact" aria-labelledby="celebrate-title">
+    <div class="celebrate-body">
+      <div class="celebrate-medal" id="celebrate-icon"></div>
+      <h2 id="celebrate-title">Your Ornament Is Live!</h2>
+      <p class="celebrate-sub" id="celebrate-sub"></p>
+      <blockquote class="celebrate-quote" id="celebrate-quote"></blockquote>
+      <p class="celebrate-quota" id="celebrate-quota"></p>
+      <div class="celebrate-actions">
+        <button type="button" id="celebrate-copy" class="primary-cta">Copy Direct Link</button>
+        <button type="button" id="celebrate-card" class="secondary-cta">Save Holiday Card</button>
+        <button type="button" class="ghost-btn" data-close-dialog="celebrate-dialog" id="celebrate-done">Back to Tree</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Holiday Card Export Modal -->
+  <dialog id="card-dialog" class="modal-dialog card-modal" aria-labelledby="card-title">
+    <div class="modal-head">
+      <h2 id="card-title">Commemorative Holiday Card</h2>
+      <button type="button" class="close-x" data-close-dialog="card-dialog" aria-label="Close">×</button>
+    </div>
+    <div class="card-preview-box">
+      <canvas id="card-canvas"></canvas>
+    </div>
+    <div class="card-controls">
+      <div class="segmented-group">
+        <button type="button" data-card-ratio="portrait" aria-pressed="true">3:4</button>
+        <button type="button" data-card-ratio="wide" aria-pressed="false">16:10</button>
+        <button type="button" data-card-ratio="story" aria-pressed="false">9:16</button>
+      </div>
+      <input type="text" id="card-greeting-input" maxlength="48">
+      <button type="button" id="card-save-btn" class="primary-cta small">Save PNG Card</button>
+    </div>
+  </dialog>
+
+  <!-- My Ornaments Modal -->
+  <dialog id="my-dialog" class="modal-dialog compact" aria-labelledby="my-title">
+    <div class="modal-head">
+      <h2 id="my-title">My Ornaments</h2>
+      <button type="button" class="close-x" data-close-dialog="my-dialog" aria-label="Close">×</button>
+    </div>
+    <div id="my-list" class="my-list"></div>
+  </dialog>
+
+  <!-- Manual Copy Fallback Modal (for strict cross-origin iframe browsers) -->
+  <dialog id="copy-dialog" class="modal-dialog compact" aria-labelledby="copy-title">
+    <div class="modal-head">
+      <h2 id="copy-title">Copy Direct Link</h2>
+      <button type="button" class="close-x" data-close-dialog="copy-dialog" aria-label="Close">×</button>
+    </div>
+    <p id="copy-desc" class="copy-desc">Press Ctrl/Cmd + C (or tap &amp; hold) to copy this direct 3D link:</p>
+    <input id="copy-url-input" class="copy-url-input" type="text" readonly>
+  </dialog>
+
+  <!-- Golden Halo Ornament Upgrade Modal (20 Star Points or $2.99 Guest Checkout) -->
+  <dialog id="golden-dialog" class="modal-dialog compact" aria-labelledby="golden-title">
+    <div class="modal-head">
+      <h2 id="golden-title">✨ Upgrade to Golden Halo</h2>
+      <button type="button" class="close-x" data-close-dialog="golden-dialog" aria-label="Close">×</button>
+    </div>
+    <p id="golden-desc" class="copy-desc">Wrap this ornament in a permanent shimmering 3D Golden Halo visible to players worldwide! Redeem 20 Star Points free, or $2.99 one-time.</p>
+    <p id="golden-pts-status" class="copy-desc" style="color:#ffd882;font-weight:600;"></p>
+    <div class="celebrate-actions">
+      <button type="button" id="golden-redeem-pts" class="primary-cta">⭐ Upgrade Free (20 Star Points)</button>
+      <button type="button" id="golden-pay-btn" class="secondary-cta">💳 One-Time Unlock ($2.99)</button>
+      <a href="../" class="ghost-btn" id="golden-earn-link" style="text-align:center;text-decoration:none;padding:8px;">Share your 3D tree to earn points →</a>
+    </div>
+    <p id="golden-msg" class="form-error" hidden></p>
+  </dialog>
+</body>
+</html>

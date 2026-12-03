@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#261018">
+  <meta name="description" content="Deco My Tree 3D Holiday Snowglobe Gift: seal your 3D Christmas tree inside a crystal snowglobe with their name engraved and export 1080p orbit video.">
+  <title>3D Snowglobe Gift · Deco My Tree</title>
+  <link rel="icon" href="../assets/star.webp">
+  <link rel="stylesheet" href="./gift.css">
+  <script type="module" src="./gift.js"></script>
+  <script>
+    (function () {
+      try {
+        if (window.self !== window.top) return;
+        var s = document.createElement('script');
+        s.defer = true;
+        s.src = 'https://www.pvuv.ai/f.js';
+        s.setAttribute('data-site', 'WqALTgXX');
+        s.setAttribute('data-api', 'https://in.pvuv.ai');
+        document.head.appendChild(s);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="gift-header">
+    <a class="gift-brand" href="../">
+      <span class="gift-brand-icon">🎄</span>
+      <span id="brand-name">Deco My Tree · 3D Gift</span>
+    </a>
+    <nav class="gift-nav">
+      <a href="../" id="nav-studio">3D Studio</a>
+      <a href="../world-tree/" id="nav-world">World Tree</a>
+      <a href="../pricing/" id="nav-pricing">Pricing</a>
+    </nav>
+  </header>
+
+  <main class="gift-main" id="gift-main">
+    <!-- Recipient Sealed Envelope Cover (shown only in ?g=<id> theater mode until opened) -->
+    <section id="envelope-cover" class="envelope-cover" hidden>
+      <div class="envelope-card">
+        <div class="envelope-wax">🎁</div>
+        <p class="envelope-eyebrow" id="env-eyebrow">A 3D Holiday Gift For You</p>
+        <h1 id="env-title">A 3D Christmas Snowglobe From a Friend</h1>
+        <p class="envelope-sub" id="env-sub"></p>
+        <button type="button" id="btn-unseal" class="btn-primary huge">✨ Unseal My 3D Gift</button>
+      </div>
+    </section>
+
+    <div class="gift-layout" id="gift-layout">
+      <!-- Left: Real-time Three.js 3D Snowglobe / Cinematic Orbit Stage -->
+      <section class="gift-stage-col">
+        <div class="stage-frame">
+          <canvas id="gift-canvas" aria-label="3D Crystal Snowglobe Christmas Tree"></canvas>
+          <div class="stage-watermark" id="stage-watermark">PREVIEW · DECOMYTREE.CHRISTMAS</div>
+          <div class="stage-plaque">
+            <span class="plaque-to" id="plaque-to">For You</span>
+            <p class="plaque-msg" id="plaque-msg">Merry Christmas &amp; Happy Holidays</p>
+            <span class="plaque-from" id="plaque-from"></span>
+          </div>
+          <div class="stage-controls">
+            <button type="button" id="btn-stage-shake" class="stage-pill" title="Shake snowglobe">❄️ Shake</button>
+            <button type="button" id="btn-stage-orbit" class="stage-pill" aria-pressed="true">⟳ 360°</button>
+            <button type="button" id="btn-stage-audio" class="stage-pill" aria-pressed="false">🔔 Music Box</button>
+          </div>
+        </div>
+
+        <div class="stage-export-bar" id="stage-export-bar">
+          <button type="button" id="btn-record-video" class="btn-gold">🎬 Record 4s Preview Video</button>
+          <button type="button" id="btn-save-keepsake" class="btn-outline">🖼 Save Preview PNG</button>
+          <button type="button" id="btn-copy-gift-link" class="btn-outline" hidden>🔗 Copy Gift Link</button>
+        </div>
+        <p class="export-status" id="export-status" aria-live="polite" hidden></p>
+      </section>
+
+      <!-- Right: Maker Form OR Unlock / Recipient Info Panel -->
+      <section class="gift-panel-col">
+        <!-- Maker Card -->
+        <div class="panel-card" id="maker-panel">
+          <p class="panel-eyebrow" id="maker-eyebrow">✨ Exclusive 3D Keepsake · Free Live Preview</p>
+          <h1 id="maker-title">Seal Your 3D Christmas Tree Inside a Crystal Snowglobe</h1>
+          <p class="panel-desc" id="maker-desc">
+            Uses your real 3D decorated tree, engraves their name on the brass plaque, and generates an interactive 3D gift page + 1080p orbit video.
+          </p>
+
+          <form id="gift-form" class="gift-form">
+            <div class="form-row">
+              <label>
+                <span id="lbl-recipient">Recipient name (engraved)</span>
+                <input type="text" id="inp-recipient" maxlength="24" required placeholder="e.g. Alex">
+              </label>
+              <label>
+                <span id="lbl-sender">From</span>
+                <input type="text" id="inp-sender" maxlength="24" required placeholder="e.g. Your friend">
+              </label>
+            </div>
+
+            <div class="chip-section">
+              <span class="chip-label" id="lbl-rel">They are my…</span>
+              <div class="chip-grid" id="rel-chips"></div>
+            </div>
+
+            <label>
+              <span id="lbl-greeting">Personal greeting</span>
+              <textarea id="inp-greeting" rows="3" maxlength="160" required placeholder="Write a warm holiday wish or favorite memory…"></textarea>
+            </label>
+            <div class="chip-grid" id="hint-chips"></div>
+
+            <div class="chip-section">
+              <span class="chip-label" id="lbl-theme">Choose 3D cinematic atmosphere</span>
+              <div class="theme-grid" id="theme-grid"></div>
+            </div>
+
+            <button type="submit" id="btn-create-gift" class="btn-primary huge">🔮 Create Free 3D Gift Preview</button>
+          </form>
+        </div>
+
+        <!-- Dual-Track Unlock Card (Star Points OR One-Time Guest Checkout) -->
+        <div class="panel-card unlock-card" id="unlock-panel" hidden>
+          <div class="unlock-badge" id="unlock-badge">🎁 Gift Preview Ready</div>
+          <h2 id="unlock-title">Unlock Full 3D Keepsake Edition</h2>
+          <ul class="unlock-perks" id="unlock-perks"></ul>
+
+          <!-- Track 1: Star Points (Free via Viral Sharing) -->
+          <div class="track-box points-track">
+            <div class="track-head">
+              <strong id="pts-track-title">⭐ Option 1: Unlock Free with 30 Star Points</strong>
+              <span class="pts-counter" id="pts-counter">0 / 30 pts</span>
+            </div>
+            <div class="pts-bar"><span id="pts-bar-fill" style="width:0%"></span></div>
+            <p class="track-desc" id="pts-track-desc">
+              Earn +1 Star Point for every friend who visits your 3D tree, every tree grown across 5 waves, and every gift preview open.
+            </p>
+            <div class="track-actions">
+              <button type="button" id="btn-redeem-points" class="btn-gold" disabled>⭐ Redeem 30 Points (Free)</button>
+              <a href="../" id="btn-earn-points" class="btn-outline small">Share my tree to earn points →</a>
+            </div>
+          </div>
+
+          <!-- Track 2: One-time Guest Checkout -->
+          <div class="track-box pay-track">
+            <div class="track-head">
+              <strong id="pay-track-title">💳 Option 2: One-Time Guest Pass (No Subscription)</strong>
+              <span class="price-tag"><s id="price-anchor">$9.90</s> <b id="price-live">$4.99</b></span>
+            </div>
+            <p class="track-desc" id="pay-track-desc">
+              One-time checkout unlocks all HD exports &amp; gift theater forever. No account required.
+            </p>
+            <div class="pay-email-row">
+              <input type="email" id="inp-checkout-email" placeholder="Optional: email for receipt &amp; restore">
+              <button type="button" id="btn-checkout" class="btn-primary">Unlock Now</button>
+            </div>
+            <p class="track-note" id="checkout-msg" hidden></p>
+          </div>
+
+          <div class="unlock-footer-links">
+            <button type="button" id="btn-edit-again" class="link-btn">← Edit names or atmosphere</button>
+            <a href="../pricing/" class="link-btn" id="link-pricing-detail">View pricing &amp; refund policy</a>
+          </div>
+        </div>
+
+        <!-- Unlocked / Recipient Celebration Card -->
+        <div class="panel-card unlocked-card" id="unlocked-panel" hidden>
+          <div class="unlock-badge success" id="unlocked-badge">✨ 3D Keepsake Unlocked</div>
+          <h2 id="unlocked-title">Full 3D Keepsake Unlocked!</h2>
+          <p class="panel-desc" id="unlocked-desc">
+            You can now record an 8-second 1080p watermark-free 3D orbit video, download a 4K keepsake PNG, or share the interactive 3D gift link.
+          </p>
+          <div class="gift-link-box" id="gift-link-box">
+            <input type="text" readonly id="gift-share-url">
+            <button type="button" id="btn-copy-share-inline" class="btn-primary small">Copy</button>
+          </div>
+          <div class="recipient-viral-box">
+            <strong id="viral-cta-title">🎄 Want Your Own 3D Christmas Tree?</strong>
+            <p id="viral-cta-desc">Free in browser — friends hang 3D ornaments with Dec 25 notes, and every visit earns Star Points!</p>
+            <div class="track-actions">
+              <a href="../" class="btn-primary small" id="viral-make-tree">Make My 3D Tree</a>
+              <a href="./" class="btn-gold small" id="viral-make-gift">Create a 3D Gift</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

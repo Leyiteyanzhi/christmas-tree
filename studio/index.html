@@ -1,31 +1,45 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#511d27">
-  <meta name="description" content="Pick a tree in a snowy cottage, hang the ornaments you like, and save a photo or holiday card of your 3D Christmas tree.">
-  <title>christmas tree game · 3D Ornament Studio</title>
+  <meta name="description" content="Deco My Tree online in 3D: decorate your Christmas tree in a snowy cabin, invite friends to hang 3D ornaments with Dec 25 notes, and export 9:16 Story posters or 3D snowglobe gifts.">
+  <title>Deco My Tree · Free 3D Christmas Tree Online</title>
   <link rel="icon" href="../assets/star.webp">
   <link rel="stylesheet" href="../style.css">
   <link rel="stylesheet" href="studio.css">
   <script type="module" src="studio.js"></script>
+  <script>
+    (function () {
+      try {
+        if (window.self !== window.top) return;
+        var s = document.createElement('script');
+        s.defer = true;
+        s.src = 'https://www.pvuv.ai/f.js';
+        s.setAttribute('data-site', 'WqALTgXX');
+        s.setAttribute('data-api', 'https://in.pvuv.ai');
+        document.head.appendChild(s);
+      } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
   <header class="masthead">
     <div class="brand-copy">
-      <h1>christmas tree game</h1>
-      <p>3D Ornament Studio</p>
+      <h1>Deco My Tree</h1>
+      <p>3D Christmas Tree Online</p>
     </div>
     <div class="masthead-actions">
       <span id="saved" class="save-state" aria-live="polite"></span>
-      <a class="studio-link" href="../2d.html">2D studio</a>
-      <button type="button" id="toggle-lang" class="icon-pill" title="Switch language">EN</button>
+      <a id="world-tree-link" class="world-tree-pill" href="../world-tree/">✦ World Tree</a>
+      <a id="gift-reel-link" class="world-tree-pill gift-pill" href="../gift/">🔮 3D Gift</a>
+      <button type="button" id="discover-trees" class="help-button" disabled>Top Trees</button>
+      <button type="button" id="share-tree" class="help-button invite-pill" disabled>Invite</button>
       <button type="button" id="toggle-audio" class="icon-pill" aria-pressed="false" title="Ambience" aria-label="Ambience" disabled>
         <svg class="icon-off" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 5 6m0-6-5 6"/></svg>
         <svg class="icon-on" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
       </button>
-      <button type="button" id="share-tree" class="help-button" disabled>Share</button>
       <button type="button" id="show-help" class="help-button" aria-haspopup="dialog" aria-controls="help-dialog">How to play</button>
       <button type="button" id="show-works" class="help-button works-button" aria-haspopup="dialog" aria-controls="works-dialog" disabled>Works</button>
       <button type="button" id="photo" class="primary" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h3l1.5-2h5L16 7h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="btn-label">Photo</span></button>
@@ -140,6 +154,7 @@
       <div class="segmented" aria-label="Card aspect ratio">
         <button type="button" data-photo-ratio="portrait" aria-pressed="true">Portrait 3:4</button>
         <button type="button" data-photo-ratio="wide" aria-pressed="false">Landscape</button>
+        <button type="button" data-photo-ratio="story" aria-pressed="false">Story 9:16</button>
       </div>
       <label class="card-greeting-field">
         <span id="card-greeting-label">Card greeting</span>

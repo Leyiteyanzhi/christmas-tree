@@ -58,6 +58,7 @@ export function treeBox(key) {
 
 async function loadImage(key, retry = false) {
   const image = new Image();
+  image.crossOrigin = 'anonymous';
   image.src = source(key) + (retry ? '?retry=1' : '');
   try {
     await image.decode();

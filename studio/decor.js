@@ -442,3 +442,130 @@ export function createInteractionGuides(scene, maxSites) {
     },
   };
 }
+
+/**
+ * 10-Note Milestone 3D Golden Celebration Aura:
+ * Orbiting golden stardust particles + soft warm radiant crown glow when a tree collects >= 10 friend notes!
+ */
+export function createCelebrationAura(treeGroup) {
+  const group = new T.Group();
+  group.visible = false;
+  treeGroup.add(group);
+
+  const count = 96;
+  const basePos = new Float32Array(count * 3);
+  const pos = new Float32Array(count * 3);
+  const phases = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const f = i / count;
+    const angle = f * Math.PI * 10.0 + (i % 7) * 0.4;
+    const r = (1.36 * Math.pow(1 - f, 0.72) + 0.22) * (0.9 + (i % 5) * 0.06);
+    const y = 0.55 + f * 3.05;
+    basePos[i * 3] = Math.sin(angle) * r;
+    basePos[i * 3 + 1] = y;
+    basePos[i * 3 + 2] = Math.cos(angle) * r;
+    pos[i * 3] = basePos[i * 3];
+    pos[i * 3 + 1] = y;
+    pos[i * 3 + 2] = basePos[i * 3 + 2];
+    phases[i] = f * Math.PI * 6;
+  }
+
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  const mat = new T.PointsMaterial({
+    map: glowSpriteTexture(),
+    color: 0xffdf7e,
+    size: 0.22,
+    transparent: true,
+    opacity: 0.88,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const sparkles = new T.Points(geo, mat);
+  sparkles.frustumCulled = false;
+  sparkles.renderOrder = 4;
+  group.add(sparkles);
+
+  const auraSprite = new T.Sprite(
+    new T.SpriteMaterial({
+      map: glowSpriteTexture(),
+      color: 0xffcf6b,
+      transparent: true,
+      opacity: 0.28,
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  auraSprite.position.set(0, 2.05, 0);
+  auraSprite.scale.set(3.4, 4.1, 1);
+  auraSprite.renderOrder = 1;
+  group.add(auraSprite);
+
+  const auraLight = new T.PointLight(0xffd275, 1.35, 6.2, 1.6);
+  auraLight.position.set(0, 2.35, 0);
+  group.add(auraLight);
+
+  return {
+    setActive(active) {
+      group.visible = Boolean(active);
+    },
+    update(time) {
+      if (!group.visible) return;
+      group.rotation.y = time * 0.22;
+      const attr = geo.getAttribute('position');
+      for (let i = 0; i < count; i++) {
+        const y0 = basePos[i * 3 + 1];
+        const lift = ((y0 + time * 0.18) % 3.15) + 0.45;
+        attr.setY(i, lift + Math.sin(time * 2.1 + phases[i]) * 0.06);
+      }
+      attr.needsUpdate = true;
+      auraSprite.material.opacity = 0.22 + 0.08 * Math.sin(time * 2.2);
+      auraLight.intensity = 1.15 + 0.28 * Math.sin(time * 2.6);
+    },
+  };
+}
+
+/**
+ * Subtle glowing golden sparkle markers attached to friend-hung ornaments
+ * so players immediately recognize which 3D ornaments hold holiday notes.
+ */
+export function createFriendNoteHalos(scene, maxCount = 120) {
+  const geo = new T.BufferGeometry();
+  const positions = new Float32Array(maxCount * 3);
+  geo.setAttribute('position', new T.BufferAttribute(positions, 3));
+  geo.setDrawRange(0, 0);
+
+  const mat = new T.PointsMaterial({
+    map: glowSpriteTexture(),
+    color: 0xffe08a,
+    size: 0.28,
+    transparent: true,
+    opacity: 0.82,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+  });
+  const pts = new T.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.renderOrder = 4;
+  pts.visible = false;
+  scene.add(pts);
+
+  return {
+    setPoints(worldPoints) {
+      const n = Math.min(maxCount, worldPoints.length);
+      const attr = geo.getAttribute('position');
+      for (let i = 0; i < n; i++) {
+        const p = worldPoints[i];
+        attr.setXYZ(i, p.x, p.y + 0.04, p.z);
+      }
+      attr.needsUpdate = true;
+      geo.setDrawRange(0, n);
+      pts.visible = n > 0;
+    },
+    update(time) {
+      if (!pts.visible) return;
+      mat.opacity = 0.62 + 0.26 * Math.sin(time * 3.1);
+    },
+  };
+}
+

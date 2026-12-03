@@ -176,6 +176,7 @@ function setCamera(zoom, dx, dy) {
   $('#zoom-out').disabled = zoom <= 1;
   closeOverlap();
   ghost = null;
+  canvas.classList.remove('has-ghost');
   draw();
 }
 
@@ -195,6 +196,7 @@ function updatePanels() {
   $('#redo').disabled = !history().redo.length;
   $('#placement').hidden = !placing;
   canvas.classList.toggle('placing', Boolean(placing));
+  canvas.classList.toggle('has-ghost', Boolean(placing && ghost && !gesture?.dragged));
   if (placing) $('#placement-name').textContent = 'Placing ' + items[placing].name;
   const item = current().items.find(entry => entry.id === selected);
   $('#edit-item').hidden = !item || Boolean(placing);
@@ -455,6 +457,7 @@ canvas.addEventListener('pointermove', event => {
       closeOverlap();
     }
     gesture.dragged = true;
+    canvas.classList.remove('has-ghost');
     cancelLongPress();
     if (gesture.item) {
       const world = worldAt(point);
@@ -476,8 +479,18 @@ canvas.addEventListener('pointermove', event => {
     const world = worldAt(point);
     const location = anchorPoint(activeTree, placing, world);
     ghost = { item: { key: placing, ...(location ?? world), angle: 0 }, valid: Boolean(location) };
+    canvas.classList.add('has-ghost');
     draw();
   }
+});
+
+canvas.addEventListener('pointerenter', event => {
+  if (!ready || !placing || gesture || event.pointerType !== 'mouse') return;
+  const world = worldAt(pointAt(event));
+  const location = anchorPoint(activeTree, placing, world);
+  ghost = { item: { key: placing, ...(location ?? world), angle: 0 }, valid: Boolean(location) };
+  canvas.classList.add('has-ghost');
+  draw();
 });
 
 function endPointer(event, canceled) {
@@ -498,6 +511,12 @@ function endPointer(event, canceled) {
   moving = null;
   ghost = null;
   gesture = null;
+  if (placing && !canceled && event.pointerType === 'mouse' && document.elementFromPoint(event.clientX, event.clientY) === canvas) {
+    const world = worldAt(pointAt(event));
+    const location = anchorPoint(activeTree, placing, world);
+    ghost = { item: { key: placing, ...(location ?? world), angle: 0 }, valid: Boolean(location) };
+  }
+  canvas.classList.toggle('has-ghost', Boolean(placing && ghost));
   draw();
 }
 
@@ -506,6 +525,7 @@ canvas.addEventListener('pointercancel', event => endPointer(event, true));
 canvas.addEventListener('lostpointercapture', event => endPointer(event, true));
 canvas.addEventListener('pointerleave', () => {
   ghost = null;
+  canvas.classList.remove('has-ghost');
   draw();
 });
 canvas.addEventListener('contextmenu', event => {

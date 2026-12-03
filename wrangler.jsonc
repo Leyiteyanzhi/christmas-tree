@@ -1,7 +1,29 @@
 {
   "name": "christmas-tree",
+  "main": "worker/index.js",
   "compatibility_date": "2026-11-19",
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "play.decomytree.christmas",
+      "custom_domain": true
+    },
+    {
+      "pattern": "play.christmastree.fun",
+      "custom_domain": true
+    }
+  ],
   "assets": {
-    "directory": "."
-  }
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "WORLD_TREE_DB",
+      "database_name": "christmas-world-tree",
+      "database_id": "e524fb19-918f-44c1-8477-1c8c4430cf6e",
+      "migrations_dir": "migrations"
+    }
+  ]
 }
