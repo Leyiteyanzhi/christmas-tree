@@ -175,12 +175,24 @@ function buildStarTopper() {
 }
 
 /**
- * 2. Sculpted 3D Crystal Silver Starburst Topper
+ * 2. Sculpted 3D Crystal Silver Starburst Topper (Legendary glowing ornament)
  */
 function buildIceStarTopper() {
   const g = new T.Group();
-  const crystal = crystalMat(0xeef6ff);
-  const silver = goldMat(0xd5dde8, 0.18, 0.85);
+  const crystal = crystalMat(0xeef8ff);
+  crystal.emissive = new T.Color(0x88d4ff);
+  crystal.emissiveIntensity = 0.58;
+  const silver = goldMat(0xdce8f7, 0.16, 0.86);
+  silver.emissive = new T.Color(0x6ec3ff);
+  silver.emissiveIntensity = 0.28;
+  const coreCrystal = new T.MeshPhysicalMaterial({
+    color: 0xffffff,
+    roughness: 0.04,
+    metalness: 0.1,
+    clearcoat: 1.0,
+    emissive: new T.Color(0xb8ecff),
+    emissiveIntensity: 1.15,
+  });
   const cy = 0.26;
 
   g.add(mesh(new T.CylinderGeometry(0.015, 0.042, 0.12, 10), silver, { pos: [0, 0.06, 0] }));
@@ -203,17 +215,28 @@ function buildIceStarTopper() {
     m.quaternion.copy(q);
     g.add(m);
   }
-  g.add(mesh(new T.OctahedronGeometry(0.055, 1), crystal, { pos: [0, cy, 0] }));
+  g.add(mesh(new T.OctahedronGeometry(0.058, 1), coreCrystal, { pos: [0, cy, 0] }));
   return g;
 }
 
 /**
- * 3. Sculpted 3D Carved Angel Topper
+ * 3. Sculpted 3D Carved Angel Topper (Legendary glowing ornament)
  */
 function buildAngelTopper() {
   const g = new T.Group();
-  const ivory = new T.MeshPhysicalMaterial({ color: 0xf6ebd6, roughness: 0.48, clearcoat: 0.25 });
-  const gold = goldMat(0xdcb05c, 0.25, 0.78);
+  const ivory = new T.MeshPhysicalMaterial({
+    color: 0xfaf0dc,
+    roughness: 0.42,
+    clearcoat: 0.3,
+    emissive: new T.Color(0xffe6b3),
+    emissiveIntensity: 0.16,
+  });
+  const gold = goldMat(0xe5ba64, 0.22, 0.80);
+  gold.emissive = new T.Color(0xffca63);
+  gold.emissiveIntensity = 0.46;
+  const haloMat = goldMat(0xffe69c, 0.12, 0.85);
+  haloMat.emissive = new T.Color(0xffdf80);
+  haloMat.emissiveIntensity = 1.25;
   const hair = new T.MeshStandardMaterial({ color: 0x9b6b38, roughness: 0.65 });
 
   // Flowing pleated gown
@@ -224,8 +247,8 @@ function buildAngelTopper() {
   g.add(mesh(new T.CylinderGeometry(0.036, 0.052, 0.10, 14), ivory, { pos: [0, 0.28, 0] }));
   g.add(mesh(new T.SphereGeometry(0.048, 16, 12), ivory, { pos: [0, 0.37, 0] }));
   g.add(mesh(new T.SphereGeometry(0.050, 14, 10), hair, { pos: [0, 0.382, -0.014], scale: [1.02, 0.96, 0.92] }));
-  // Glowing golden halo
-  g.add(mesh(new T.TorusGeometry(0.052, 0.008, 8, 24), gold, { pos: [0, 0.435, -0.01], rot: [Math.PI / 2 - 0.18, 0, 0] }));
+  // Radiant glowing golden halo
+  g.add(mesh(new T.TorusGeometry(0.054, 0.0095, 10, 28), haloMat, { pos: [0, 0.438, -0.01], rot: [Math.PI / 2 - 0.18, 0, 0] }));
   // Sculpted 3D arched wings
   const wingShape = new T.Shape();
   wingShape.moveTo(0, 0);
@@ -285,15 +308,38 @@ function buildGiftBox({ boxColor, ribbonColor, width = 0.34, height = 0.29, dept
 }
 
 /**
- * 5. Sculpted 3D Gingerbread House (floor item)
+ * 5. Sculpted 3D Gingerbread House (Legendary glowing floor item)
  */
 function buildGingerbreadHouse() {
   const g = new T.Group();
-  const cookie = new T.MeshStandardMaterial({ color: 0x9b5a2c, roughness: 0.84 });
-  const icing = new T.MeshPhysicalMaterial({ color: 0xf8f3ea, roughness: 0.42, clearcoat: 0.35 });
-  const glow = new T.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffa73c, emissiveIntensity: 1.5, roughness: 0.2 });
-  const candyRed = new T.MeshPhysicalMaterial({ color: 0xc2272d, roughness: 0.22, clearcoat: 0.9 });
-  const candyGreen = new T.MeshPhysicalMaterial({ color: 0x26704b, roughness: 0.22, clearcoat: 0.9 });
+  const cookie = new T.MeshStandardMaterial({ color: 0x9b5a2c, roughness: 0.82 });
+  const icing = new T.MeshPhysicalMaterial({
+    color: 0xfbf5ec,
+    roughness: 0.38,
+    clearcoat: 0.42,
+    emissive: new T.Color(0xffe1ad),
+    emissiveIntensity: 0.16,
+  });
+  const glow = new T.MeshStandardMaterial({
+    color: 0xfff0be,
+    emissive: 0xffa634,
+    emissiveIntensity: 2.35,
+    roughness: 0.15,
+  });
+  const candyRed = new T.MeshPhysicalMaterial({
+    color: 0xc2272d,
+    roughness: 0.20,
+    clearcoat: 0.9,
+    emissive: new T.Color(0xff4c40),
+    emissiveIntensity: 0.32,
+  });
+  const candyGreen = new T.MeshPhysicalMaterial({
+    color: 0x26704b,
+    roughness: 0.20,
+    clearcoat: 0.9,
+    emissive: new T.Color(0x3ad68a),
+    emissiveIntensity: 0.28,
+  });
 
   // Snow icing base plate
   g.add(mesh(new T.CylinderGeometry(0.28, 0.30, 0.028, 24), icing, { pos: [0, 0.014, 0] }));
@@ -328,16 +374,27 @@ function buildGingerbreadHouse() {
 }
 
 /**
- * 6. Sculpted 3D Nutcracker Soldier (floor item)
+ * 6. Sculpted 3D Nutcracker Soldier (Legendary glowing floor item)
  */
 function buildNutcracker() {
   const g = new T.Group();
-  const red = new T.MeshPhysicalMaterial({ color: 0xa22129, roughness: 0.42, clearcoat: 0.4 });
-  const navy = new T.MeshPhysicalMaterial({ color: 0x1c2b45, roughness: 0.46, clearcoat: 0.35 });
-  const black = new T.MeshPhysicalMaterial({ color: 0x19181a, roughness: 0.34, clearcoat: 0.5 });
+  const red = new T.MeshPhysicalMaterial({
+    color: 0xa8222a,
+    roughness: 0.38,
+    clearcoat: 0.48,
+    emissive: new T.Color(0x5a0d14),
+    emissiveIntensity: 0.22,
+  });
+  const navy = new T.MeshPhysicalMaterial({ color: 0x1c2b45, roughness: 0.44, clearcoat: 0.38 });
+  const black = new T.MeshPhysicalMaterial({ color: 0x19181a, roughness: 0.32, clearcoat: 0.52 });
   const skin = new T.MeshStandardMaterial({ color: 0xf1d0b4, roughness: 0.62 });
   const white = new T.MeshStandardMaterial({ color: 0xf6f2eb, roughness: 0.72 });
-  const gold = goldMat(0xdca952, 0.24, 0.78);
+  const gold = goldMat(0xe6b55a, 0.20, 0.82);
+  gold.emissive = new T.Color(0xffc14d);
+  gold.emissiveIntensity = 0.48;
+  const crestMat = goldMat(0xffe494, 0.12, 0.88);
+  crestMat.emissive = new T.Color(0xffd970);
+  crestMat.emissiveIntensity = 1.15;
 
   // Pedestal
   g.add(mesh(new T.CylinderGeometry(0.11, 0.125, 0.04, 20), gold, { pos: [0, 0.02, 0] }));
@@ -366,7 +423,7 @@ function buildNutcracker() {
   // Tall black shako hat with gold crest
   g.add(mesh(new T.CylinderGeometry(0.074, 0.064, 0.13, 16), black, { pos: [0, 0.575, 0] }));
   g.add(mesh(new T.CylinderGeometry(0.078, 0.078, 0.02, 16), gold, { pos: [0, 0.52, 0] }));
-  g.add(mesh(new T.SphereGeometry(0.022, 10, 8), gold, { pos: [0, 0.648, 0.02] }));
+  g.add(mesh(new T.SphereGeometry(0.025, 12, 10), crestMat, { pos: [0, 0.648, 0.02] }));
   return g;
 }
 

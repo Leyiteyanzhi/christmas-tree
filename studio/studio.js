@@ -23,10 +23,14 @@ import {
   createInteractionGuides,
   createCelebrationAura,
   createFriendNoteHalos,
+  createLegendaryOrnamentFx,
 } from './decor.js';
 import {
   createSocialController,
+  SOCIAL_UNLOCKS,
   isOrnamentLocked,
+  isLegendaryOrnament,
+  canUnlockOrnamentNow,
 } from './social.js';
 
 const studioUrl = path => new URL(path, import.meta.url).href;
@@ -70,7 +74,7 @@ const tray = setupTray(
 );
 
 const worlds = createWorldManager(worldsRoot);
-let renderer, draft, garland, guides, celebrationAura, friendHalos, social, photoCard, selected, material, gesture, fullscreen;
+let renderer, draft, garland, guides, celebrationAura, friendHalos, legendaryFx, social, photoCard, selected, material, gesture, fullscreen;
 let busy = false;
 let autoOrbit = false;
 let mode = 'turn';
@@ -402,6 +406,7 @@ function rebuild(immediateMood = false) {
   applyWorldMood(draft.backdrop, immediateMood);
   const nowSec = performance.now() / 1000;
   const usedSites = new Set();
+  const legendaryEntries = [];
   for (const { key, site } of draft.items) {
     if (!models[key] || !sites[site]) continue;
     usedSites.add(site);
@@ -412,6 +417,9 @@ function rebuild(immediateMood = false) {
     model.rotation.y = baseYaw;
     model.userData.baseYaw = baseYaw;
     (type(key) === 'floor' ? floorItems : ornaments).add(model);
+    if (isLegendaryOrnament(key)) {
+      legendaryEntries.push({ key, pos: worldPoint(sites[site]) });
+    }
     if (site === lastPlacedSite && !reducedMotion.matches) {
       ornamentAnims.set(model, { start: nowSec, kind: type(key) });
       model.scale.setScalar(0.08);
@@ -439,9 +447,14 @@ function rebuild(immediateMood = false) {
     model.rotation.y = baseYaw;
     model.userData.baseYaw = baseYaw;
     (type(key) === 'floor' ? floorItems : ornaments).add(model);
-    friendHaloPoints.push(worldPoint(sites[site]));
+    const wp = worldPoint(sites[site]);
+    friendHaloPoints.push(wp);
+    if (isLegendaryOrnament(key)) {
+      legendaryEntries.push({ key, pos: wp });
+    }
   }
   friendHalos?.setPoints(friendHaloPoints);
+  legendaryFx?.setEntries(legendaryEntries);
   celebrationAura?.setActive(Boolean(social?.isLitUp?.()));
 
   lastPlacedSite = null;
@@ -999,8 +1012,21 @@ function refreshLockBadges() {
   for (const tile of document.querySelectorAll('#palette [data-key]')) {
     const key = tile.dataset.key;
     const locked = isOrnamentLocked(key);
+    const legendary = isLegendaryOrnament(key);
+    const unlockable = locked && canUnlockOrnamentNow(key);
     tile.classList.toggle('is-locked', locked);
-    tile.title = locked ? `${itemName(key)} · Share once to unlock` : '';
+    tile.classList.toggle('is-legendary', legendary);
+    tile.classList.toggle('is-unlockable', unlockable);
+    const rule = SOCIAL_UNLOCKS[key];
+    if (unlockable) {
+      tile.title = `${itemName(key)} · Ready to unlock!`;
+    } else if (locked && rule) {
+      tile.title = `${itemName(key)} · ${rule.en}`;
+    } else if (legendary) {
+      tile.title = `${itemName(key)} · Glowing 3D ornament`;
+    } else {
+      tile.title = '';
+    }
   }
 }
 
@@ -1025,7 +1051,9 @@ function pickOrnament(key, unlockedNow = false) {
       : type(key) === 'floor'
         ? t().hintPlaceFloor
         : t().hintPlaceBranch(displayName);
-    say(unlockedNow ? `🎉 Shared! All bonus ornaments unlocked — ${placeHint}` : placeHint);
+    say(unlockedNow
+      ? `🎉 Unlocked ${displayName}${isLegendaryOrnament(key) ? ' (✨ Glowing 3D Aura)' : ''}! ${placeHint}`
+      : placeHint);
     controls();
   });
 }
@@ -1168,7 +1196,10 @@ function bind() {
   }
   $('#show-help').addEventListener('click', stopOrbit);
   $('#show-works').addEventListener('click', stopOrbit);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stopOrbit(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopOrbit();
+    else social?.syncUnlockState?.({ notifyNewCredits: true });
+  });
 
   photoCard = setupPhotoCardDialog();
   $('#photo').onclick = () => photoCard.open();
@@ -1269,6 +1300,7 @@ function animate(now) {
     guides.update(animClock);
     celebrationAura?.update(animClock);
     friendHalos?.update(animClock);
+    legendaryFx?.update(animClock);
   }
 
   renderer.render(scene, camera);
@@ -1299,6 +1331,7 @@ async function start() {
 
   guides = createInteractionGuides(scene, sites.length);
   friendHalos = createFriendNoteHalos(scene, 140);
+  legendaryFx = createLegendaryOrnamentFx(scene);
   setupLighting();
 
   social = createSocialController({
@@ -1376,6 +1409,8 @@ async function start() {
 
   // Boot into a live 3D Social Tree if ?t=..., ?tree=..., or ?code=... is present in URL
   await social.bootFromUrl();
+  // Sync server-verified real-friend unlock progress for any owned trees
+  social.syncUnlockState({ force: true });
 
   fullscreen = setupFullscreen($('#fullscreen'), () => {
     if (!document.body.classList.contains('is-fullscreen')) setFullscreenPalette(false);

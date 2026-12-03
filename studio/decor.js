@@ -569,3 +569,310 @@ export function createFriendNoteHalos(scene, maxCount = 120) {
   };
 }
 
+/**
+ * Radiant 3D Glow Aura, Twinkling Star Particles, Enchantment Rings, and Warm/Icy Local Lights
+ * for the 4 Legendary Top-Tier Ornaments: angel, ice-star, nutcracker, gingerbread-house.
+ */
+const LEGENDARY_FX_SPEC = {
+  angel: {
+    auraColor: 0xffdc7d,
+    coreColor: 0xfff5cf,
+    ringColor: 0xffe496,
+    sparkleColor: [1.0, 0.89, 0.54],
+    lightColor: 0xffd77e,
+    lightIntensity: 0.88,
+    lightDist: 2.2,
+    centerY: 0.29,
+    auraScale: 0.92,
+    coreScale: 0.48,
+    ringRadius: 0.175,
+    ringY: 0.022,
+    ringTilt: 0,
+    orbitR: 0.24,
+    orbitH: 0.42,
+    flicker: false,
+  },
+  'ice-star': {
+    auraColor: 0x8cd8ff,
+    coreColor: 0xedf9ff,
+    ringColor: 0xbcecff,
+    sparkleColor: [0.68, 0.90, 1.0],
+    lightColor: 0x92daff,
+    lightIntensity: 0.96,
+    lightDist: 2.35,
+    centerY: 0.26,
+    auraScale: 0.98,
+    coreScale: 0.54,
+    ringRadius: 0.21,
+    ringY: 0.26,
+    ringTilt: 0.52,
+    orbitR: 0.26,
+    orbitH: 0.36,
+    flicker: false,
+  },
+  nutcracker: {
+    auraColor: 0xffcf66,
+    coreColor: 0xfff0bc,
+    ringColor: 0xffd97a,
+    sparkleColor: [1.0, 0.84, 0.44],
+    lightColor: 0xffcb66,
+    lightIntensity: 0.78,
+    lightDist: 1.95,
+    centerY: 0.34,
+    auraScale: 0.88,
+    coreScale: 0.44,
+    ringRadius: 0.165,
+    ringY: 0.02,
+    ringTilt: 0,
+    orbitR: 0.22,
+    orbitH: 0.62,
+    flicker: false,
+  },
+  'gingerbread-house': {
+    auraColor: 0xffae47,
+    coreColor: 0xffe4a6,
+    ringColor: 0xffbe63,
+    sparkleColor: [1.0, 0.74, 0.36],
+    lightColor: 0xffa63b,
+    lightIntensity: 0.95,
+    lightDist: 2.15,
+    centerY: 0.22,
+    auraScale: 1.02,
+    coreScale: 0.54,
+    ringRadius: 0.315,
+    ringY: 0.02,
+    ringTilt: 0,
+    orbitR: 0.30,
+    orbitH: 0.48,
+    flicker: true,
+  },
+};
+
+export function createLegendaryOrnamentFx(scene) {
+  const root = new T.Group();
+  root.name = 'LegendaryOrnamentFx';
+  scene.add(root);
+
+  const glowTex = glowSpriteTexture();
+  const ringGeo = new T.TorusGeometry(1, 0.032, 8, 40);
+
+  // Pooled local PointLights (max 4 active at once to keep desktop & mobile WebGL shaders fast!)
+  const MAX_LIGHTS = 4;
+  const lightPool = [];
+  for (let i = 0; i < MAX_LIGHTS; i++) {
+    const pl = new T.PointLight(0xffd782, 0, 2.2, 1.7);
+    pl.visible = false;
+    root.add(pl);
+    lightPool.push({ light: pl, base: 0, flicker: false, phase: i * 1.37 });
+  }
+
+  // Shared custom-GLSL diamond star sparkle buffer for all active legendary ornaments
+  const SPARKLES_PER_ITEM = 16;
+  const MAX_ITEMS = 24;
+  const maxParticles = SPARKLES_PER_ITEM * MAX_ITEMS;
+  const sOrigin = new Float32Array(maxParticles * 3);
+  const sColor = new Float32Array(maxParticles * 3);
+  const sParams = new Float32Array(maxParticles * 4); // radius, height, angle0, speed/phase
+
+  const sparkleGeo = new T.BufferGeometry();
+  sparkleGeo.setAttribute('position', new T.BufferAttribute(sOrigin, 3));
+  sparkleGeo.setAttribute('aColor', new T.BufferAttribute(sColor, 3));
+  sparkleGeo.setAttribute('aParam', new T.BufferAttribute(sParams, 4));
+  sparkleGeo.setDrawRange(0, 0);
+
+  const sparkleMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: `
+      attribute vec3 aColor;
+      attribute vec4 aParam;
+      uniform float uTime;
+      varying vec3 vColor;
+      varying float vTwinkle;
+      void main() {
+        float radius = aParam.x;
+        float maxH = aParam.y;
+        float angle0 = aParam.z;
+        float phase = aParam.w;
+
+        float rise = fract(phase * 0.17 + uTime * 0.16);
+        float angle = angle0 + uTime * (0.68 + mod(phase, 0.45));
+        float r = radius * (0.82 + 0.24 * sin(uTime * 1.4 + phase * 3.1));
+        vec3 p = position + vec3(cos(angle) * r, rise * maxH, sin(angle) * r);
+
+        float edgeFade = smoothstep(0.0, 0.16, rise) * smoothstep(1.0, 0.72, rise);
+        float twinkle = 0.58 + 0.42 * sin(uTime * 4.4 + phase * 6.28);
+        vTwinkle = edgeFade * twinkle;
+        vColor = aColor;
+
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp((20.0 + 11.0 * twinkle) * (4.0 / max(1.2, -mv.z)), 8.0, 34.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vColor;
+      varying float vTwinkle;
+      void main() {
+        vec2 uv = gl_PointCoord - 0.5;
+        float r = length(uv);
+        if (r > 0.5) discard;
+        // Crisp 4-point celestial star flare + soft bokeh halo
+        float starH = exp(-abs(uv.y) * 26.0) * exp(-abs(uv.x) * 5.2);
+        float starV = exp(-abs(uv.x) * 26.0) * exp(-abs(uv.y) * 5.2);
+        float core = exp(-r * r * 30.0);
+        float halo = pow(max(0.0, 1.0 - r * 2.0), 2.5) * 0.55;
+        float intensity = clamp(core * 1.15 + (starH + starV) * 0.85 + halo, 0.0, 1.4);
+        vec3 col = mix(vColor, vec3(1.0), core * 0.65);
+        gl_FragColor = vec4(col, intensity * vTwinkle * 0.92);
+      }
+    `,
+  });
+  const sparkles = new T.Points(sparkleGeo, sparkleMat);
+  sparkles.frustumCulled = false;
+  sparkles.renderOrder = 5;
+  sparkles.visible = false;
+  root.add(sparkles);
+
+  const dynamicVisuals = new T.Group();
+  root.add(dynamicVisuals);
+  let animatedItems = [];
+
+  function clearVisuals() {
+    for (const item of animatedItems) {
+      item.aura.material.dispose();
+      item.core.material.dispose();
+      item.ring.material.dispose();
+    }
+    dynamicVisuals.clear();
+    animatedItems = [];
+  }
+
+  function setEntries(entries) {
+    clearVisuals();
+    for (const lp of lightPool) {
+      lp.light.visible = false;
+      lp.light.intensity = 0;
+    }
+
+    const active = (entries || []).filter(e => Object.hasOwn(LEGENDARY_FX_SPEC, e.key)).slice(0, MAX_ITEMS);
+    const posAttr = sparkleGeo.getAttribute('position');
+    const colAttr = sparkleGeo.getAttribute('aColor');
+    const paramAttr = sparkleGeo.getAttribute('aParam');
+
+    let pIdx = 0;
+    active.forEach((entry, idx) => {
+      const spec = LEGENDARY_FX_SPEC[entry.key];
+      const p = entry.pos;
+
+      // 1. Outer soft radiant aura sprite
+      const aura = new T.Sprite(new T.SpriteMaterial({
+        map: glowTex,
+        color: spec.auraColor,
+        transparent: true,
+        opacity: 0.44,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }));
+      aura.position.set(p.x, p.y + spec.centerY, p.z);
+      aura.scale.setScalar(spec.auraScale);
+      aura.renderOrder = 2;
+
+      // 2. Inner luminous core flare sprite
+      const core = new T.Sprite(new T.SpriteMaterial({
+        map: glowTex,
+        color: spec.coreColor,
+        transparent: true,
+        opacity: 0.56,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }));
+      core.position.set(p.x, p.y + spec.centerY, p.z);
+      core.scale.setScalar(spec.coreScale);
+      core.renderOrder = 3;
+
+      // 3. Glowing enchantment halo ring
+      const ringMat = new T.MeshBasicMaterial({
+        color: spec.ringColor,
+        transparent: true,
+        opacity: 0.52,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ring = new T.Mesh(ringGeo, ringMat);
+      ring.position.set(p.x, p.y + spec.ringY, p.z);
+      ring.scale.setScalar(spec.ringRadius);
+      ring.rotation.x = Math.PI / 2 + spec.ringTilt;
+      ring.renderOrder = 3;
+
+      dynamicVisuals.add(aura, core, ring);
+      animatedItems.push({ aura, core, ring, spec, phase: idx * 1.618 });
+
+      // 4. Local PointLight (from fixed pool)
+      if (idx < MAX_LIGHTS) {
+        const lp = lightPool[idx];
+        lp.light.color.setHex(spec.lightColor);
+        lp.light.distance = spec.lightDist;
+        lp.light.position.set(p.x, p.y + spec.centerY + 0.06, p.z + (spec.flicker ? 0.14 : 0));
+        lp.light.intensity = spec.lightIntensity;
+        lp.light.visible = true;
+        lp.base = spec.lightIntensity;
+        lp.flicker = spec.flicker;
+      }
+
+      // 5. Orbiting diamond sparkles
+      for (let i = 0; i < SPARKLES_PER_ITEM; i++) {
+        posAttr.setXYZ(pIdx, p.x, p.y + 0.04, p.z);
+        colAttr.setXYZ(pIdx, spec.sparkleColor[0], spec.sparkleColor[1], spec.sparkleColor[2]);
+        const angle0 = (i / SPARKLES_PER_ITEM) * Math.PI * 2 + idx * 0.7;
+        const phase = i * 0.91 + idx * 1.73;
+        paramAttr.setXYZW(pIdx, spec.orbitR, spec.orbitH, angle0, phase);
+        pIdx++;
+      }
+    });
+
+    posAttr.needsUpdate = true;
+    colAttr.needsUpdate = true;
+    paramAttr.needsUpdate = true;
+    sparkleGeo.setDrawRange(0, pIdx);
+    sparkles.visible = pIdx > 0;
+  }
+
+  function update(time) {
+    if (animatedItems.length === 0) return;
+    sparkleMat.uniforms.uTime.value = time;
+
+    for (const item of animatedItems) {
+      const wave = Math.sin(time * 2.5 + item.phase);
+      const fast = Math.sin(time * 6.2 + item.phase * 2.3) * Math.cos(time * 3.7 + item.phase);
+      const pulse = item.spec.flicker ? (0.9 + 0.14 * fast) : (0.9 + 0.12 * wave);
+
+      item.aura.material.opacity = 0.36 * pulse;
+      item.aura.scale.setScalar(item.spec.auraScale * (0.95 + 0.08 * wave));
+      item.core.material.opacity = 0.46 * pulse;
+      item.core.scale.setScalar(item.spec.coreScale * (0.92 + 0.1 * Math.sin(time * 3.4 + item.phase)));
+
+      item.ring.material.opacity = 0.38 + 0.2 * (0.5 + 0.5 * wave);
+      if (item.spec.ringTilt) {
+        item.ring.rotation.z = time * 0.55 + item.phase;
+        item.ring.rotation.y = Math.sin(time * 0.7 + item.phase) * 0.35;
+      } else {
+        item.ring.scale.setScalar(item.spec.ringRadius * (0.97 + 0.045 * wave));
+      }
+    }
+
+    for (const lp of lightPool) {
+      if (!lp.light.visible) continue;
+      if (lp.flicker) {
+        lp.light.intensity = lp.base * (0.88 + 0.16 * Math.sin(time * 6.8 + lp.phase) * Math.cos(time * 4.1));
+      } else {
+        lp.light.intensity = lp.base * (0.88 + 0.14 * Math.sin(time * 2.4 + lp.phase));
+      }
+    }
+  }
+
+  return { setEntries, update };
+}
+

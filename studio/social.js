@@ -6,6 +6,7 @@
 const LS_CLIENT = 'ct-client-id-v1';
 const LS_TREES = 'ct-my-trees-v1';
 const LS_PROG = 'ct-social-prog-v1';
+const LS_UNLOCKS = 'ct-ornament-unlocks-v2';
 const LS_SENT = 'ct-sent-notes-v1';
 const LS_REF = 'ct-ref-channel-v1';
 
@@ -14,32 +15,51 @@ const INAPP = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|BytedanceWebview|Sna
 );
 const IS_MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
 
-export const SHARE_UNLOCK_KEYS = [
+export const STANDARD_LOCKED_KEYS = [
   'emerald',
   'silver',
   'rose',
-  'angel',
-  'ice-star',
   'icicle',
   'horse',
   'drum',
   'cardinal',
   'wreath',
   'pinecone',
-  'nutcracker',
-  'gingerbread-house',
   'gift-tartan',
 ];
 
-const SHARE_UNLOCK_RULE = {
-  metric: 'shares',
-  target: 1,
-  en: `Share once to unlock all ${SHARE_UNLOCK_KEYS.length} bonus ornaments`,
-};
+export const LEGENDARY_ORNAMENT_KEYS = [
+  'ice-star',
+  'gingerbread-house',
+  'nutcracker',
+  'angel',
+];
 
-export const SOCIAL_UNLOCKS = Object.fromEntries(
-  SHARE_UNLOCK_KEYS.map(key => [key, SHARE_UNLOCK_RULE])
-);
+export const SHARE_UNLOCK_KEYS = [
+  ...STANDARD_LOCKED_KEYS,
+  ...LEGENDARY_ORNAMENT_KEYS,
+];
+
+const LEGENDARY_SET = new Set(LEGENDARY_ORNAMENT_KEYS);
+
+export const SOCIAL_UNLOCKS = {
+  // 10 standard bonus ornaments: 1 unique real friend opens your tree link per ornament
+  emerald: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  silver: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  rose: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  icicle: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  horse: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  drum: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  cardinal: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  wreath: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  pinecone: { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  'gift-tartan': { tier: 'standard', visits: 1, notes: 0, en: '1 friend opens your link' },
+  // 4 legendary glowing 3D ornaments: 2~3 unique friend visits OR 1~2 friends hanging a note
+  'ice-star': { tier: 'legendary', visits: 2, notes: 1, en: '2 friends open your link, or 1 friend hangs an ornament' },
+  'gingerbread-house': { tier: 'legendary', visits: 2, notes: 1, en: '2 friends open your link, or 1 friend hangs an ornament' },
+  nutcracker: { tier: 'legendary', visits: 3, notes: 2, en: '3 friends open your link, or 2 friends hang ornaments' },
+  angel: { tier: 'legendary', visits: 3, notes: 2, en: '3 friends open your link, or 2 friends hang ornaments' },
+};
 
 const QUICK_NOTES = [
   'Still laughing about our best moments this year. Merry Christmas!',
@@ -95,9 +115,7 @@ export function getAllOwnerTokens() {
 
 export function getSocialProgress() {
   const p = lsGet(LS_PROG, {});
-  const sharedTreeBefore = getMyTrees().some(t => t?.shared);
   return {
-    shares: Math.max(Number(p.shares || 0), sharedTreeBefore ? 1 : 0),
     receivedNotes: Number(p.receivedNotes || 0),
     grownTrees: Number(p.grownTrees || 0),
     hungOnFriends: Number(p.hungOnFriends || 0),
@@ -107,7 +125,6 @@ export function getSocialProgress() {
 function bumpProgress(patch) {
   const cur = getSocialProgress();
   const next = {
-    shares: patch.addShare ? cur.shares + 1 : Math.max(cur.shares, Number(patch.shares || 0)),
     receivedNotes: Math.max(cur.receivedNotes, Number(patch.receivedNotes || 0)),
     grownTrees: Math.max(cur.grownTrees, Number(patch.grownTrees || 0)),
     hungOnFriends: patch.addHung ? cur.hungOnFriends + 1 : Math.max(cur.hungOnFriends, Number(patch.hungOnFriends || 0)),
@@ -116,11 +133,58 @@ function bumpProgress(patch) {
   return next;
 }
 
+export function getUnlockState() {
+  const raw = lsGet(LS_UNLOCKS, null);
+  const keys = Array.isArray(raw?.unlockedKeys)
+    ? [...new Set(raw.unlockedKeys.filter(k => Object.hasOwn(SOCIAL_UNLOCKS, k)))]
+    : [];
+  return {
+    hasOwnedTree: Boolean(raw?.hasOwnedTree),
+    uniqueVisitors: Number(raw?.uniqueVisitors || 0),
+    uniqueNoteFriends: Number(raw?.uniqueNoteFriends || 0),
+    spentVisits: Number(raw?.spentVisits || 0),
+    spentNotes: Number(raw?.spentNotes || 0),
+    availableVisits: Number(raw?.availableVisits || 0),
+    availableNotes: Number(raw?.availableNotes || 0),
+    unlockedKeys: keys,
+    syncedAt: Number(raw?.syncedAt || 0),
+  };
+}
+
+function saveUnlockState(data) {
+  const next = {
+    hasOwnedTree: Boolean(data?.hasOwnedTree),
+    uniqueVisitors: Number(data?.uniqueVisitors || 0),
+    uniqueNoteFriends: Number(data?.uniqueNoteFriends || 0),
+    spentVisits: Number(data?.spentVisits || 0),
+    spentNotes: Number(data?.spentNotes || 0),
+    availableVisits: Number(data?.availableVisits || 0),
+    availableNotes: Number(data?.availableNotes || 0),
+    unlockedKeys: Array.isArray(data?.unlockedKeys)
+      ? [...new Set(data.unlockedKeys.filter(k => Object.hasOwn(SOCIAL_UNLOCKS, k)))]
+      : [],
+    syncedAt: Date.now(),
+  };
+  lsSet(LS_UNLOCKS, next);
+  return next;
+}
+
+export function isLegendaryOrnament(key) {
+  return LEGENDARY_SET.has(key);
+}
+
 export function isOrnamentLocked(key) {
+  if (!Object.hasOwn(SOCIAL_UNLOCKS, key)) return false;
+  return !getUnlockState().unlockedKeys.includes(key);
+}
+
+export function canUnlockOrnamentNow(key) {
   const rule = SOCIAL_UNLOCKS[key];
-  if (!rule) return false;
-  const prog = getSocialProgress();
-  return (prog[rule.metric] || 0) < rule.target;
+  if (!rule || !isOrnamentLocked(key)) return false;
+  const st = getUnlockState();
+  if (st.availableVisits >= rule.visits) return true;
+  if (rule.notes > 0 && st.availableNotes >= rule.notes) return true;
+  return false;
 }
 
 function getSentNotes() {
@@ -161,27 +225,57 @@ export function createSocialController(ctx) {
     openStoryPoster,  // (storyMeta) => void
     onUnlockChange,   // () => void
     onPickOrnament,   // (key, unlockedNow) => void
-    getShareUrl,      // () => string
     say,
     copyFallbackHash, // () => Promise<void>
   } = ctx;
 
-  function recordShare({ silentHint = false } = {}) {
-    const unlockedNow = getSocialProgress().shares < 1;
-    bumpProgress({ addShare: true });
-    onUnlockChange();
-    if (unlockedNow) {
-      audio.playLights();
-      if (!silentHint) {
-        say(`🎉 Shared! All ${SHARE_UNLOCK_KEYS.length} bonus ornaments are now unlocked!`);
-      }
-    }
-    return unlockedNow;
-  }
-
   const clientId = getClientId();
   const apiBase = new URLSearchParams(location.search).get('api') || '';
   const api = p => `${apiBase}${p}`;
+
+  let lastSyncTs = 0;
+
+  async function syncUnlockState({ notifyNewCredits = false, force = false } = {}) {
+    const tokens = getAllOwnerTokens();
+    if (!tokens.length) {
+      const empty = saveUnlockState({
+        hasOwnedTree: false,
+        uniqueVisitors: 0,
+        uniqueNoteFriends: 0,
+        spentVisits: 0,
+        spentNotes: 0,
+        availableVisits: 0,
+        availableNotes: 0,
+        unlockedKeys: [],
+      });
+      onUnlockChange();
+      return empty;
+    }
+    const now = Date.now();
+    if (!force && now - lastSyncTs < 3500) {
+      return getUnlockState();
+    }
+    lastSyncTs = now;
+    const prev = getUnlockState();
+    try {
+      const res = await apiFetch('/api/ornaments/status', {
+        method: 'POST',
+        body: JSON.stringify({ ownerTokens: tokens }),
+      });
+      const next = saveUnlockState(res);
+      onUnlockChange();
+      if (
+        notifyNewCredits &&
+        (next.availableVisits > prev.availableVisits || next.availableNotes > prev.availableNotes)
+      ) {
+        audio.playLights();
+        say('🎁 A friend visited your 3D tree! Tap a highlighted 🔒 ornament to unlock it.');
+      }
+      return next;
+    } catch {
+      return prev;
+    }
+  }
 
   let state = {
     mode: 'solo', // 'solo' | 'social'
@@ -418,7 +512,7 @@ export function createSocialController(ctx) {
           receivedNotes: data.tree.notesCount,
           grownTrees: data.tree.grownTotal,
         });
-        onUnlockChange();
+        syncUnlockState({ force: true });
       }
 
       // Clean URL (strip sensitive ownerToken so owner never accidentally shares it!)
@@ -466,22 +560,26 @@ export function createSocialController(ctx) {
   }
 
   /* ---- 1. Create My Invite 3D Tree Modal ---- */
-  function openCreateTreeDialog() {
+  function openCreateTreeDialog({ forUnlockKey = '' } = {}) {
     const saved = getMyTrees();
     const latest = saved[0];
+    const { itemName } = getStudioState();
+    const unlockRule = forUnlockKey ? SOCIAL_UNLOCKS[forUnlockKey] : null;
 
     openModal(`
       <div class="social-modal-head">
-        <h2>🎄 Publish Your 3D Invite Tree</h2>
+        <h2>🎄 ${unlockRule ? `Create Your Share Link to Unlock ${esc(itemName(forUnlockKey))}` : 'Publish Your 3D Invite Tree'}</h2>
         <button type="button" class="social-close" data-close>×</button>
       </div>
       <p class="social-sub">
-        Get one share link & 9:16 Story poster. Friends orbit your 3D tree, hang ornaments with secret notes that unlock on Dec 25, and 10 notes light up a 3D Golden Aura!
+        ${unlockRule
+          ? `Create your own 3D tree link so we can count real friends who open it — ${esc(unlockRule.en)} unlocks ${esc(itemName(forUnlockKey))}${unlockRule.tier === 'legendary' ? ' with 3D glowing aura VFX' : ''}!`
+          : 'Get one share link & 9:16 Story poster. Friends orbit your 3D tree, hang ornaments with secret notes that unlock on Dec 25, and each real friend who opens your link unlocks bonus 3D ornaments!'}
       </p>
       ${latest ? `
         <div class="social-existing-banner">
           <span>You already have ${esc(latest.ownerName)}’s tree (code ${esc(latest.code)})</span>
-          <button type="button" class="social-btn small primary" data-open-mine="${esc(latest.id)}">Open mine</button>
+          <button type="button" class="social-btn small primary" data-open-mine="${esc(latest.id)}">Open &amp; Share</button>
         </div>
       ` : ''}
       <form id="create-tree-form" class="social-form">
@@ -490,7 +588,7 @@ export function createSocialController(ctx) {
           <input type="text" name="ownerName" maxlength="20" required placeholder="e.g. Maya">
         </label>
         <label>
-          <span>Recovery PIN (optional, 4–16 chars — protects your owner access on any device)</span>
+          <span>Recovery PIN (optional, 4–16 chars — protects your owner access &amp; unlocks on any device)</span>
           <input type="text" name="recoveryPin" maxlength="16" placeholder="e.g. 1225 or a secret word">
         </label>
         <label class="social-check">
@@ -509,12 +607,11 @@ export function createSocialController(ctx) {
     modal.querySelector('[data-open-mine]')?.addEventListener('click', e => {
       const tid = e.currentTarget.dataset.openMine;
       closeModal();
-      loadTree(tid, { openShare: false });
+      loadTree(tid, { openShare: Boolean(unlockRule) });
     });
     modal.querySelector('[data-hash-share]').onclick = async () => {
       closeModal();
       await copyFallbackHash();
-      recordShare();
     };
     modal.querySelector('#create-tree-form').onsubmit = async e => {
       e.preventDefault();
@@ -653,6 +750,15 @@ export function createSocialController(ctx) {
         <input type="text" readonly value="${esc(shareUrl)}" id="social-share-url">
       </div>
       <p class="social-flash" id="social-share-flash" hidden></p>
+      ${(() => {
+        const u = getUnlockState();
+        const remaining = SHARE_UNLOCK_KEYS.length - u.unlockedKeys.length;
+        if (remaining <= 0) return '';
+        if (u.availableVisits >= 1 || u.availableNotes >= 1) {
+          return `<p class="social-tip-mini" style="margin-top:8px">🔓 Ready to unlock! You have ${u.availableVisits} friend visit${u.availableVisits === 1 ? '' : 's'}${u.availableNotes ? ` &amp; ${u.availableNotes} friend note${u.availableNotes === 1 ? '' : 's'}` : ''} — close this sheet and tap any highlighted ornament in the palette.</p>`;
+        }
+        return `<p class="social-tip-mini" style="margin-top:8px">🔒 ${remaining} bonus ornaments left: every unique friend who opens your link unlocks 1 ornament (2–3 visits or 1–2 friend notes unlock the 4 ✨ glowing 3D ornaments).</p>`;
+      })()}
 
       ${!focus ? `
         <div class="social-reach">
@@ -697,12 +803,7 @@ export function createSocialController(ctx) {
       if (myEntry && !myEntry.shared) {
         saveMyTree({ ...myEntry, shared: true });
       }
-      return recordShare();
     };
-
-    const unlockSuffix = unlockedNow => unlockedNow
-      ? ` 🎉 All ${SHARE_UNLOCK_KEYS.length} bonus ornaments unlocked!`
-      : '';
 
     const shareText = `Deco my tree in 3D! Hang an ornament with a note — it opens on Dec 25 🎄 (Code: ${tr.code})`;
 
@@ -717,38 +818,38 @@ export function createSocialController(ctx) {
           return;
         }
         if (kind === 'code') {
-          const unlockedNow = markShared();
+          markShared();
           const text = `Go to ${location.host} and enter code ${tr.code} to decorate my 3D tree 🎄`;
-          try { await navigator.clipboard.writeText(text); flash(`✅ Code ${tr.code} copied!${unlockSuffix(unlockedNow)}`); }
-          catch { flash(`Code: ${tr.code}${unlockSuffix(unlockedNow)}`); }
+          try { await navigator.clipboard.writeText(text); flash(`✅ Code ${tr.code} copied! When a friend opens your tree, come back to unlock an ornament.`); }
+          catch { flash(`Code: ${tr.code}`); }
           return;
         }
         if (kind === 'copy') {
-          const unlockedNow = markShared();
+          markShared();
           try {
             await navigator.clipboard.writeText(url);
-            flash(`✅ Link copied! Paste it in your chat or story.${unlockSuffix(unlockedNow)}`);
+            flash('✅ Link copied! Each unique friend who opens it unlocks 1 bonus ornament (or 2–3 for ✨ glowing ornaments).');
           } catch {
             const inp = modal.querySelector('#social-share-url');
             inp?.focus(); inp?.select();
-            flash(`Press and hold the link above to copy.${unlockSuffix(unlockedNow)}`);
+            flash('Press and hold the link above to copy.');
           }
           return;
         }
         if (kind === 'native' && navigator.share) {
           try {
             await navigator.share({ title: 'Deco my 3D tree', text: shareText, url });
-            const unlockedNow = markShared();
-            if (unlockedNow) flash(`✅ Shared!${unlockSuffix(true)}`);
+            markShared();
+            flash('✅ Sent! Once a friend opens your link, come back to unlock a bonus ornament.');
             return;
           } catch (e) {
             if (e?.name === 'AbortError') return;
           }
-          const unlockedNow = markShared();
-          try { await navigator.clipboard.writeText(url); flash(`✅ Link copied!${unlockSuffix(unlockedNow)}`); } catch {}
+          markShared();
+          try { await navigator.clipboard.writeText(url); flash('✅ Link copied!'); } catch {}
           return;
         }
-        const unlockedNow = markShared();
+        markShared();
         const enc = encodeURIComponent;
         const targets = {
           sms: `sms:?&body=${enc(`${shareText} ${url}`)}`,
@@ -758,15 +859,12 @@ export function createSocialController(ctx) {
           fb: `https://www.facebook.com/sharer/sharer.php?u=${enc(url)}`,
           th: `https://www.threads.net/intent/post?text=${enc(`${shareText} ${url}`)}`,
         };
-        if (targets[kind]) {
-          window.open(targets[kind], '_blank', 'noopener');
-          if (unlockedNow) flash(`✅ Shared!${unlockSuffix(true)}`);
-        }
+        if (targets[kind]) window.open(targets[kind], '_blank', 'noopener');
       };
     });
 
     if (!focus) {
-      const pts = await refreshPoints();
+      const [pts] = await Promise.all([refreshPoints(), syncUnlockState({ force: true })]);
       const el = modal.querySelector('#social-pts-num');
       if (el && pts) el.textContent = String(pts.available ?? 0);
     }
@@ -813,7 +911,7 @@ export function createSocialController(ctx) {
           </button>
         `).join('')}
       </div>
-      ${hasLockedBonus ? `<p class="social-tip-mini" style="margin-bottom:8px">🔒 Share once to unlock ${SHARE_UNLOCK_KEYS.length} more bonus ornaments!</p>` : ''}
+      ${hasLockedBonus ? `<p class="social-tip-mini" style="margin-bottom:8px">🔒 Invite friends to open your own 3D tree link to unlock ${SHARE_UNLOCK_KEYS.filter(isOrnamentLocked).length} more ornaments (including 4 ✨ glowing ones)!</p>` : ''}
 
       <form id="hang-note-form" class="social-form">
         <label>
@@ -1257,104 +1355,169 @@ export function createSocialController(ctx) {
     }
   }
 
-  /* ---- 7. Social Unlock Sheet (when clicking a 🔒 ornament) ---- */
+  /* ---- 7. Tiered Real-Friend Unlock Sheet (per-ornament server-verified unlock) ---- */
   function openUnlockHintDialog(key) {
     const rule = SOCIAL_UNLOCKS[key];
     if (!rule) return;
-    const prog = getSocialProgress();
-    const cur = prog[rule.metric] || 0;
     const { itemName } = getStudioState();
-    const canNativeShare = typeof navigator.share === 'function';
-    const isSocialOwner = Boolean(state.tree && state.isOwner);
+    const isLegendary = rule.tier === 'legendary';
+    const label = itemName(key);
 
-    openModal(`
-      <div class="social-modal-head">
-        <h2>🔒 ${esc(itemName(key))}</h2>
-        <button type="button" class="social-close" data-close>×</button>
-      </div>
-      <div class="social-note-preview">
-        <img src="${esc(new URL(`../assets/${key}.webp`, import.meta.url).href)}" alt="">
-        <div>
-          <strong>${esc(rule.en)}</strong>
-          <p class="social-sub" style="margin:6px 0 0">
-            Share your 3D Christmas tree link once to permanently unlock this ornament and ${SHARE_UNLOCK_KEYS.length - 1} more.
-          </p>
-          <p class="social-sub" style="margin:4px 0 0">Progress: ${cur} / ${rule.target} share</p>
+    function renderUnlockDialog(st, { syncing = false, flashMsg = '', errorMsg = '' } = {}) {
+      const myTrees = getMyTrees();
+      const latestTree = myTrees[0] || null;
+      const hasTree = Boolean(st.hasOwnedTree || latestTree);
+      const alreadyUnlocked = st.unlockedKeys.includes(key);
+      const canUseVisits = st.availableVisits >= rule.visits;
+      const canUseNotes = rule.notes > 0 && st.availableNotes >= rule.notes;
+      const canUnlock = !alreadyUnlocked && (canUseVisits || canUseNotes);
+      const visitPct = Math.min(100, Math.round((Math.min(st.availableVisits, rule.visits) / rule.visits) * 100));
+      const notePct = rule.notes > 0
+        ? Math.min(100, Math.round((Math.min(st.availableNotes, rule.notes) / rule.notes) * 100))
+        : 0;
+
+      openModal(`
+        <div class="social-modal-head">
+          <h2>${isLegendary ? '✨' : '🔒'} ${esc(label)}</h2>
+          <button type="button" class="social-close" data-close>×</button>
         </div>
-      </div>
-      <p class="social-flash" id="unlock-share-flash" hidden></p>
-      <div class="social-modal-foot">
-        ${isSocialOwner ? `
-          <button type="button" class="social-btn primary" data-go-share>📲 Share my 3D tree →</button>
-        ` : `
-          <button type="button" class="social-btn primary" data-quick-share="${canNativeShare ? 'native' : 'copy'}">
-            ${canNativeShare ? '📲 Share to unlock' : '🔗 Copy share link to unlock'}
-          </button>
-          ${canNativeShare ? '<button type="button" class="social-btn" data-quick-share="copy">🔗 Copy link</button>' : ''}
-          <button type="button" class="social-btn" data-go-create>🎄 Create Invite Tree</button>
-        `}
-        <button type="button" class="social-btn ghost" data-close-btn>Not now</button>
-      </div>
-    `);
-    modal.querySelector('[data-close]').onclick = closeModal;
-    modal.querySelector('[data-close-btn]').onclick = closeModal;
-    modal.querySelector('[data-go-share]')?.addEventListener('click', () => {
-      closeModal();
-      openShareDialog();
-    });
-    modal.querySelector('[data-go-create]')?.addEventListener('click', () => {
-      closeModal();
-      openCreateTreeDialog();
-    });
+        <div class="social-note-preview ${isLegendary ? 'is-legendary-preview' : ''}">
+          <div class="social-orn-glow-wrap ${isLegendary ? 'is-legendary' : ''}">
+            <img src="${esc(new URL(`../assets/${key}.webp`, import.meta.url).href)}" alt="">
+          </div>
+          <div>
+            <span class="social-tier-pill ${isLegendary ? 'legendary' : 'standard'}">
+              ${isLegendary ? '✨ Legendary Glowing 3D Ornament' : '🎁 Bonus Ornament · Unlock 1 at a time'}
+            </span>
+            <p class="social-sub" style="margin:6px 0 0">
+              ${isLegendary
+                ? `Shines with a radiant 3D aura &amp; orbiting starlight on your tree. Unlock <strong>${esc(label)}</strong> when <strong>${rule.visits} friends</strong> open your tree link, OR <strong>${rule.notes} friend${rule.notes > 1 ? 's' : ''}</strong> hang${rule.notes > 1 ? '' : 's'} an ornament &amp; note on your tree.`
+                : `Unlock <strong>${esc(label)}</strong> when <strong>1 real friend</strong> opens your 3D tree link. Each unique friend who visits unlocks 1 ornament of your choice.`}
+            </p>
+          </div>
+        </div>
 
-    const completeUnlock = () => {
-      const unlockedNow = recordShare({ silentHint: Boolean(onPickOrnament) });
-      closeModal();
-      if (onPickOrnament) onPickOrnament(key, unlockedNow);
-    };
+        <div class="social-unlock-progress-box">
+          <div class="social-unlock-row">
+            <span>👥 Friend visits available</span>
+            <strong>${Math.min(st.availableVisits, rule.visits)} / ${rule.visits} <small>(${st.availableVisits} ready · ${st.uniqueVisitors} total)</small></strong>
+          </div>
+          <div class="social-progress-track dark"><span style="width:${visitPct}%"></span></div>
 
-    const copyLinkBestEffort = async url => {
-      try {
-        await navigator.clipboard.writeText(url);
-        return true;
-      } catch {
-        try {
-          if (copyFallbackHash) await copyFallbackHash();
-        } catch {}
-        return false;
-      }
-    };
+          ${rule.notes > 0 ? `
+            <div class="social-unlock-or">OR</div>
+            <div class="social-unlock-row">
+              <span>🎄 Friends who hung an ornament &amp; note</span>
+              <strong>${Math.min(st.availableNotes, rule.notes)} / ${rule.notes} <small>(${st.availableNotes} ready · ${st.uniqueNoteFriends} total)</small></strong>
+            </div>
+            <div class="social-progress-track dark gold"><span style="width:${notePct}%"></span></div>
+          ` : ''}
 
-    modal.querySelectorAll('[data-quick-share]').forEach(btn => {
-      btn.onclick = async () => {
-        const modeKind = btn.dataset.quickShare;
-        const url = state.tree
-          ? buildShareUrl(state.tree.id)
-          : (getShareUrl ? getShareUrl() : location.href);
-        if (modeKind === 'native' && navigator.share) {
-          try {
-            await navigator.share({
-              title: 'Deco My Tree · 3D Christmas Tree',
-              text: 'Check out my 3D Christmas tree! 🎄',
-              url,
-            });
-            completeUnlock();
-            return;
-          } catch (e) {
-            if (e?.name === 'AbortError') {
-              const fl = modal.querySelector('#unlock-share-flash');
-              if (fl) {
-                fl.textContent = 'Share canceled — share once or copy the link to unlock.';
-                fl.hidden = false;
-              }
-              return;
-            }
-          }
+          <p class="social-unlock-footnote">
+            ${syncing
+              ? '⏳ Checking latest friend visits…'
+              : 'Verified on server — only unique friends opening your tree link count (self-opens do not count).'}
+          </p>
+        </div>
+
+        ${flashMsg ? `<p class="social-flash">${esc(flashMsg)}</p>` : ''}
+        ${errorMsg ? `<p class="social-error">${esc(errorMsg)}</p>` : ''}
+
+        <div class="social-modal-foot">
+          ${alreadyUnlocked ? `
+            <button type="button" class="social-btn gold big" data-equip-now>✨ Use ${esc(label)} now</button>
+          ` : canUnlock ? `
+            ${canUseNotes ? `
+              <button type="button" class="social-btn gold big" data-claim-unlock="note">
+                ✨ Unlock with ${rule.notes} friend note${rule.notes > 1 ? 's' : ''}
+              </button>
+            ` : ''}
+            ${canUseVisits ? `
+              <button type="button" class="social-btn ${canUseNotes ? '' : 'gold big'}" data-claim-unlock="visit">
+                🔓 Unlock with ${rule.visits} friend visit${rule.visits > 1 ? 's' : ''}
+              </button>
+            ` : ''}
+          ` : hasTree ? `
+            <button type="button" class="social-btn primary big" data-go-share>📲 Share my 3D tree link</button>
+            <button type="button" class="social-btn" data-refresh-unlock ${syncing ? 'disabled' : ''}>🔄 Refresh visits</button>
+          ` : `
+            <button type="button" class="social-btn primary big" data-go-create>🎄 Create my share link</button>
+          `}
+          <button type="button" class="social-btn ghost" data-close-btn>Close</button>
+        </div>
+      `);
+
+      modal.querySelector('[data-close]').onclick = closeModal;
+      modal.querySelector('[data-close-btn]').onclick = closeModal;
+
+      modal.querySelector('[data-equip-now]')?.addEventListener('click', () => {
+        closeModal();
+        if (onPickOrnament) onPickOrnament(key, false);
+      });
+
+      modal.querySelector('[data-go-create]')?.addEventListener('click', () => {
+        closeModal();
+        openCreateTreeDialog({ forUnlockKey: key });
+      });
+
+      modal.querySelector('[data-go-share]')?.addEventListener('click', async () => {
+        closeModal();
+        if (state.tree && state.isOwner) {
+          openShareDialog({ focus: false });
+        } else if (latestTree) {
+          await loadTree(latestTree.id, { ownerToken: latestTree.ownerToken, openShare: true });
+        } else {
+          openCreateTreeDialog({ forUnlockKey: key });
         }
-        await copyLinkBestEffort(url);
-        completeUnlock();
-      };
-    });
+      });
+
+      modal.querySelector('[data-refresh-unlock]')?.addEventListener('click', async () => {
+        renderUnlockDialog(getUnlockState(), { syncing: true });
+        const fresh = await syncUnlockState({ force: true });
+        const msg = (fresh.availableVisits >= rule.visits || (rule.notes > 0 && fresh.availableNotes >= rule.notes))
+          ? '🎉 Ready to unlock!'
+          : `Synced — ${fresh.uniqueVisitors} friend visit${fresh.uniqueVisitors === 1 ? '' : 's'} so far.`;
+        renderUnlockDialog(fresh, { syncing: false, flashMsg: msg });
+      });
+
+      modal.querySelectorAll('[data-claim-unlock]').forEach(btn => {
+        btn.onclick = async () => {
+          const method = btn.dataset.claimUnlock;
+          btn.disabled = true;
+          try {
+            const res = await apiFetch('/api/ornaments/unlock', {
+              method: 'POST',
+              body: JSON.stringify({
+                ownerTokens: getAllOwnerTokens(),
+                ornamentKey: key,
+                method,
+              }),
+            });
+            saveUnlockState(res);
+            onUnlockChange();
+            audio.playLights();
+            closeModal();
+            if (onPickOrnament) onPickOrnament(key, true);
+            else say(`🎉 Unlocked ${label}!`);
+          } catch (err) {
+            const fresh = await syncUnlockState({ force: true });
+            const msg = err.code === 'insufficient_progress'
+              ? 'Not enough verified friend visits/notes yet — share your tree link with more friends!'
+              : 'Could not verify unlock right now. Please try again.';
+            renderUnlockDialog(fresh, { errorMsg: msg });
+          }
+        };
+      });
+    }
+
+    const cached = getUnlockState();
+    const hasTokens = getAllOwnerTokens().length > 0;
+    renderUnlockDialog(cached, { syncing: hasTokens });
+    if (hasTokens) {
+      syncUnlockState({ force: true }).then(fresh => {
+        if (modal.open) renderUnlockDialog(fresh, { syncing: false });
+      });
+    }
   }
 
   /* ---- Initial URL boot check (?t=..., ?tree=..., ?code=...) ---- */
@@ -1409,6 +1572,7 @@ export function createSocialController(ctx) {
     getFriendNotes: () => (state.mode === 'social' ? state.notes : []),
     findNoteAtSite: site => (state.mode === 'social' ? state.notes.find(n => n.site === site) : null),
     bootFromUrl,
+    syncUnlockState,
     renderHud,
     openCreateTreeDialog,
     openShareDialog,

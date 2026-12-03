@@ -19,6 +19,26 @@ const STUDIO_ITEM_KEYS = new Set([
   'pinecone', 'nutcracker', 'gingerbread-house', 'gift-cream', 'gift-tartan',
 ]);
 
+// Tiered per-ornament real-friend unlock rules (14 locked = exact half of 28)
+// - 10 standard locked ornaments: 1 unique friend visit each
+// - 4 legendary glowing ornaments: 2~3 unique friend visits OR 1~2 unique friends hanging a note
+const ORNAMENT_UNLOCK_RULES = {
+  emerald: { tier: 'standard', visits: 1, notes: 0 },
+  silver: { tier: 'standard', visits: 1, notes: 0 },
+  rose: { tier: 'standard', visits: 1, notes: 0 },
+  icicle: { tier: 'standard', visits: 1, notes: 0 },
+  horse: { tier: 'standard', visits: 1, notes: 0 },
+  drum: { tier: 'standard', visits: 1, notes: 0 },
+  cardinal: { tier: 'standard', visits: 1, notes: 0 },
+  wreath: { tier: 'standard', visits: 1, notes: 0 },
+  pinecone: { tier: 'standard', visits: 1, notes: 0 },
+  'gift-tartan': { tier: 'standard', visits: 1, notes: 0 },
+  'ice-star': { tier: 'legendary', visits: 2, notes: 1 },
+  'gingerbread-house': { tier: 'legendary', visits: 2, notes: 1 },
+  nutcracker: { tier: 'legendary', visits: 3, notes: 2 },
+  angel: { tier: 'legendary', visits: 3, notes: 2 },
+};
+
 const DEFAULT_UNLOCK_AT = Date.UTC(2026, 11, 25, 0, 0, 0); // Dec 25, 2026 00:00 UTC
 const TREE_GOAL_NOTES = 10;
 const MAX_NOTES_PER_FRIEND = 3;
@@ -207,6 +227,91 @@ async function computeStarPoints(env, ownerTokens) {
   const spent = Number(spendAgg?.spent || 0);
   const available = Math.max(0, earned - spent);
   return { views, grown, giftOpens, earned, spent, available, hashes };
+}
+
+async function computeOrnamentUnlocks(env, ownerTokens) {
+  const tokens = [...new Set(
+    (Array.isArray(ownerTokens) ? ownerTokens : [])
+      .map(t => String(t || '').trim())
+      .filter(t => t.length >= 8 && t.length <= 80)
+  )].slice(0, 12);
+
+  if (tokens.length === 0) {
+    return {
+      hasOwnedTree: false,
+      uniqueVisitors: 0,
+      uniqueNoteFriends: 0,
+      spentVisits: 0,
+      spentNotes: 0,
+      availableVisits: 0,
+      availableNotes: 0,
+      unlockedKeys: [],
+      primaryOwnerHash: '',
+    };
+  }
+
+  const salt = env.RATE_SALT || 'world-tree-2026-v1';
+  const hashes = await Promise.all(tokens.map(t => sha256Hex(t, salt)));
+  const placeholders = hashes.map(() => '?').join(',');
+
+  const [ownedTreeRow, visitRow, noteRow, unlockRows] = await Promise.all([
+    env.WORLD_TREE_DB.prepare(
+      `SELECT owner_token_hash FROM personal_trees WHERE owner_token_hash IN (${placeholders}) ORDER BY created_at DESC LIMIT 1`
+    ).bind(...hashes).first().catch(() => null),
+    env.WORLD_TREE_DB.prepare(
+      `SELECT COUNT(DISTINCT tv.client_hash) AS cnt
+       FROM tree_visits tv
+       JOIN personal_trees pt ON pt.id = tv.tree_id
+       WHERE pt.owner_token_hash IN (${placeholders})
+         AND tv.client_hash != pt.client_hash`
+    ).bind(...hashes).first().catch(() => ({ cnt: 0 })),
+    env.WORLD_TREE_DB.prepare(
+      `SELECT COUNT(DISTINCT tn.client_hash) AS cnt
+       FROM tree_notes tn
+       JOIN personal_trees pt ON pt.id = tn.tree_id
+       WHERE pt.owner_token_hash IN (${placeholders})
+         AND tn.client_hash != pt.client_hash`
+    ).bind(...hashes).first().catch(() => ({ cnt: 0 })),
+    env.WORLD_TREE_DB.prepare(
+      `SELECT reason, ref_id
+       FROM point_spends
+       WHERE owner_token_hash IN (${placeholders})
+         AND reason IN ('ornament_unlock_visit', 'ornament_unlock_note')`
+    ).bind(...hashes).all().catch(() => ({ results: [] })),
+  ]);
+
+  const unlockedMap = new Map();
+  for (const r of (unlockRows?.results || [])) {
+    const key = String(r.ref_id || '');
+    if (!Object.hasOwn(ORNAMENT_UNLOCK_RULES, key)) continue;
+    if (!unlockedMap.has(key)) unlockedMap.set(key, r.reason);
+  }
+
+  let spentVisits = 0;
+  let spentNotes = 0;
+  for (const [key, reason] of unlockedMap.entries()) {
+    const rule = ORNAMENT_UNLOCK_RULES[key];
+    if (reason === 'ornament_unlock_note' && rule.notes > 0) {
+      spentNotes += rule.notes;
+    } else {
+      spentVisits += rule.visits;
+    }
+  }
+
+  const uniqueVisitors = Number(visitRow?.cnt || 0);
+  const uniqueNoteFriends = Number(noteRow?.cnt || 0);
+
+  return {
+    hasOwnedTree: Boolean(ownedTreeRow?.owner_token_hash),
+    primaryOwnerHash: ownedTreeRow?.owner_token_hash || '',
+    uniqueVisitors,
+    uniqueNoteFriends,
+    spentVisits,
+    spentNotes,
+    availableVisits: Math.max(0, uniqueVisitors - spentVisits),
+    availableNotes: Math.max(0, uniqueNoteFriends - spentNotes),
+    unlockedKeys: [...unlockedMap.keys()],
+  };
 }
 
 /* ============================================================================
@@ -821,8 +926,8 @@ async function handleGetTree(request, treeId, env) {
   const clientHash = await hashClient(request, env, clientId);
 
   let views = Number(row.views || 0);
-  // Count unique non-owner visits (each unique visitor = +1 view & +1 Star Point)
-  if (!isOwner) {
+  // Count unique non-owner visits (exclude tree creator's own IP/client_hash too so self-incognito cannot farm unlocks)
+  if (!isOwner && clientHash !== row.client_hash) {
     const ins = await env.WORLD_TREE_DB.prepare(
       'INSERT OR IGNORE INTO tree_visits (tree_id, client_hash, created_at) VALUES (?, ?, ?)'
     ).bind(treeId, clientHash, Date.now()).run();
@@ -936,9 +1041,14 @@ async function handleVerifyOwner(request, treeId, env) {
       // Update owner_token_hash to the new token so this recovered device owns it cleanly!
       const newToken = genSecret(24);
       const newHash = await sha256Hex(newToken, salt);
-      await env.WORLD_TREE_DB.prepare(
-        'UPDATE personal_trees SET owner_token_hash = ? WHERE id = ?'
-      ).bind(newHash, treeId).run();
+      await env.WORLD_TREE_DB.batch([
+        env.WORLD_TREE_DB.prepare(
+          'UPDATE personal_trees SET owner_token_hash = ? WHERE id = ?'
+        ).bind(newHash, treeId),
+        env.WORLD_TREE_DB.prepare(
+          'UPDATE point_spends SET owner_token_hash = ? WHERE owner_token_hash = ?'
+        ).bind(newHash, row.owner_token_hash),
+      ]);
       return json({ ok: true, ownerToken: newToken, ownerName: row.owner_name, rotated: true }, 200, { 'Cache-Control': 'no-store' });
     }
   }
@@ -1127,6 +1237,102 @@ async function handlePoints(request, env) {
     available: pts.available,
     giftUnlockCost: GIFT_UNLOCK_POINTS,
     worldGoldenCost: WORLD_GOLDEN_POINTS,
+  }, 200, { 'Cache-Control': 'no-store' });
+}
+
+async function handleOrnamentStatus(request, env) {
+  let body = {};
+  try { body = await request.json(); } catch {}
+  const st = await computeOrnamentUnlocks(env, body?.ownerTokens || []);
+  return json({
+    ok: true,
+    hasOwnedTree: st.hasOwnedTree,
+    uniqueVisitors: st.uniqueVisitors,
+    uniqueNoteFriends: st.uniqueNoteFriends,
+    spentVisits: st.spentVisits,
+    spentNotes: st.spentNotes,
+    availableVisits: st.availableVisits,
+    availableNotes: st.availableNotes,
+    unlockedKeys: st.unlockedKeys,
+  }, 200, { 'Cache-Control': 'no-store' });
+}
+
+async function handleOrnamentUnlock(request, env) {
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'invalid_json' }, 400); }
+
+  const ornamentKey = String(body?.ornamentKey || '').trim();
+  const rule = ORNAMENT_UNLOCK_RULES[ornamentKey];
+  if (!rule) return json({ error: 'invalid_ornament' }, 400);
+
+  const methodReq = body?.method === 'visit' || body?.method === 'note' ? body.method : 'auto';
+  const ownerTokens = body?.ownerTokens || [];
+  const st = await computeOrnamentUnlocks(env, ownerTokens);
+
+  if (!st.hasOwnedTree || !st.primaryOwnerHash) {
+    return json({ error: 'no_tree_yet' }, 400);
+  }
+
+  if (st.unlockedKeys.includes(ornamentKey)) {
+    return json({
+      ok: true,
+      alreadyUnlocked: true,
+      ornamentKey,
+      hasOwnedTree: st.hasOwnedTree,
+      uniqueVisitors: st.uniqueVisitors,
+      uniqueNoteFriends: st.uniqueNoteFriends,
+      spentVisits: st.spentVisits,
+      spentNotes: st.spentNotes,
+      availableVisits: st.availableVisits,
+      availableNotes: st.availableNotes,
+      unlockedKeys: st.unlockedKeys,
+    }, 200, { 'Cache-Control': 'no-store' });
+  }
+
+  let chosen = '';
+  if (methodReq === 'note') {
+    if (rule.notes > 0 && st.availableNotes >= rule.notes) chosen = 'note';
+  } else if (methodReq === 'visit') {
+    if (st.availableVisits >= rule.visits) chosen = 'visit';
+  } else {
+    // Auto: prefer friend note credit for legendary items when available, else visit credit
+    if (rule.notes > 0 && st.availableNotes >= rule.notes) chosen = 'note';
+    else if (st.availableVisits >= rule.visits) chosen = 'visit';
+  }
+
+  if (!chosen) {
+    return json({
+      error: 'insufficient_progress',
+      ornamentKey,
+      neededVisits: rule.visits,
+      neededNotes: rule.notes,
+      availableVisits: st.availableVisits,
+      availableNotes: st.availableNotes,
+      uniqueVisitors: st.uniqueVisitors,
+      uniqueNoteFriends: st.uniqueNoteFriends,
+    }, 400);
+  }
+
+  const rowId = `ou_${st.primaryOwnerHash.slice(0, 12)}_${ornamentKey}`;
+  const reason = chosen === 'note' ? 'ornament_unlock_note' : 'ornament_unlock_visit';
+  await env.WORLD_TREE_DB.prepare(
+    'INSERT OR IGNORE INTO point_spends (id, owner_token_hash, points, reason, ref_id, created_at) VALUES (?, ?, 0, ?, ?, ?)'
+  ).bind(rowId, st.primaryOwnerHash, reason, ornamentKey, Date.now()).run();
+
+  const updated = await computeOrnamentUnlocks(env, ownerTokens);
+  return json({
+    ok: true,
+    unlocked: true,
+    ornamentKey,
+    method: chosen,
+    hasOwnedTree: updated.hasOwnedTree,
+    uniqueVisitors: updated.uniqueVisitors,
+    uniqueNoteFriends: updated.uniqueNoteFriends,
+    spentVisits: updated.spentVisits,
+    spentNotes: updated.spentNotes,
+    availableVisits: updated.availableVisits,
+    availableNotes: updated.availableNotes,
+    unlockedKeys: updated.unlockedKeys,
   }, 200, { 'Cache-Control': 'no-store' });
 }
 
@@ -1665,9 +1871,15 @@ export default {
           return await handleAddTreeNote(request, notesMatch[1], env);
         }
 
-        // --- Star Points ---
+        // --- Star Points & Tiered Ornament Unlocks ---
         if (request.method === 'POST' && pathname === '/api/points') {
           return await handlePoints(request, env);
+        }
+        if (request.method === 'POST' && pathname === '/api/ornaments/status') {
+          return await handleOrnamentStatus(request, env);
+        }
+        if (request.method === 'POST' && pathname === '/api/ornaments/unlock') {
+          return await handleOrnamentUnlock(request, env);
         }
 
         // --- 3D Gift Reels ---
