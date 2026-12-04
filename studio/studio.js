@@ -760,19 +760,27 @@ function applyLanguage() {
   if (tr.pageTitle) document.title = tr.pageTitle;
   $('.brand-copy h1').textContent = tr.brandTitle;
   $('.brand-copy p').textContent = tr.brandSub;
-  const link2dEl = $('.studio-link'); if (link2dEl) link2dEl.textContent = tr.link2d;
   $('#show-help').textContent = tr.help;
   $('#show-works').textContent = tr.works;
   if ($('#share-tree')) $('#share-tree').textContent = tr.share;
   if ($('#discover-trees')) $('#discover-trees').textContent = tr.discoverBtn;
-  if ($('#gift-reel-link')) $('#gift-reel-link').textContent = tr.giftReelLink;
+  let isEmbedded = false;
+  let inParentSite = false;
+  try {
+    isEmbedded = window.self !== window.top;
+    inParentSite = isEmbedded && /decomytree\.christmas/i.test(document.referrer || '');
+  } catch { isEmbedded = true; }
+  if ($('#gift-reel-link')) {
+    const giftLink = $('#gift-reel-link');
+    giftLink.textContent = tr.giftReelLink;
+    if (isEmbedded) {
+      giftLink.target = '_blank';
+      giftLink.rel = 'noopener';
+    }
+  }
   if ($('#world-tree-link')) {
     const wtLink = $('#world-tree-link');
     wtLink.textContent = tr.worldTreeLink;
-    let inParentSite = false;
-    try {
-      inParentSite = window.self !== window.top && /decomytree\.christmas/i.test(document.referrer || '');
-    } catch { inParentSite = true; }
     if (inParentSite) {
       wtLink.href = 'https://decomytree.christmas/world-tree';
       wtLink.target = '_top';
@@ -838,7 +846,16 @@ function applyLanguage() {
     helpList.replaceChildren(...tr.helpSteps.map(([h, p]) => {
       const li = document.createElement('li');
       const h3 = document.createElement('h3'); h3.textContent = h;
-      const para = document.createElement('p'); para.textContent = p;
+      const para = document.createElement('p');
+      for (const part of String(p).split(/(\*\*[^*]+\*\*)/g)) {
+        if (part.startsWith('**') && part.endsWith('**')) {
+          const strong = document.createElement('strong');
+          strong.textContent = part.slice(2, -2);
+          para.append(strong);
+        } else if (part) {
+          para.append(document.createTextNode(part));
+        }
+      }
       li.append(h3, para);
       return li;
     }));

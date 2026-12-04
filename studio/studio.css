@@ -1,5 +1,5 @@
-/* The studio shares the illustrated panels and responsive layout of the 2D page,
-   with elevated frosted-glass cinema viewport controls for the refactored 3D stage. */
+/* The 3D studio shares the illustrated panels and responsive layout,
+   with elevated frosted-glass cinema viewport controls for the 3D stage. */
 #view {
   display: block;
   width: 100%;
@@ -110,6 +110,46 @@
 }
 @media (min-width: 781px) and (max-width: 1280px) {
   .masthead-actions .save-state { display: none; }
+}
+
+/* Embedded iframe mode (decomytree.christmas): hide duplicate brand & site-level nav links */
+html.is-embedded .masthead {
+  min-height: 0;
+  margin-bottom: 6px;
+  padding: 10px 24px 6px;
+  justify-content: flex-end;
+  align-items: center;
+}
+html.is-embedded .masthead::before,
+html.is-embedded .masthead::after,
+html.is-embedded .masthead .brand-copy,
+html.is-embedded #world-tree-link,
+html.is-embedded #gift-reel-link {
+  display: none;
+}
+@media (max-width: 780px) {
+  html.is-embedded .masthead {
+    padding: 8px 10px 6px;
+    justify-content: center;
+  }
+}
+
+/* Polished How to play dialog readability */
+.help-dialog .help-steps {
+  margin: 14px 0 16px;
+}
+.help-dialog .help-steps li {
+  margin-bottom: 13px;
+}
+.help-dialog .help-steps li:last-child {
+  margin-bottom: 0;
+}
+.help-dialog .help-steps p {
+  line-height: 1.62;
+}
+.help-dialog .help-steps strong {
+  color: var(--evergreen);
+  font-weight: 650;
 }
 
 /* Masthead compact icon controls (Language & Ambience Audio) */

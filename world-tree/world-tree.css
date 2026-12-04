@@ -869,6 +869,7 @@ html.is-embedded .hud-top {
   padding-top: 8px;
   gap: 8px;
 }
+html.is-embedded #back-studio,
 html.is-embedded .brand-text p,
 html.is-embedded .hint-banner { display: none; }
 html.is-embedded .brand-text h1 { font-size: 14.5px; }

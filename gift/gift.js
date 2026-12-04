@@ -3,7 +3,7 @@ import { trees, items } from '../scene.js';
 import { buildVolumetricTree } from '../studio/trees.js';
 import { hasProceduralOrnament, buildProceduralOrnament } from '../studio/ornaments.js';
 import { enhanceOrnament, createLightGarland, createCelebrationAura } from '../studio/decor.js';
-import { createStudioAudio } from '../studio/audio.js';
+import { createStudioAudio, createGiftVideoSoundtrack } from '../studio/audio.js';
 import { getClientId, getAllOwnerTokens, getMyTrees } from '../studio/social.js';
 import { createCrystalSnowglobe, createSnowglobeEnvMap } from './snowglobe.js';
 
@@ -29,8 +29,46 @@ function getSessionPriceCents() {
     return 499;
   }
 }
-const sessionPriceCents = getSessionPriceCents();
+let sessionPriceCents = getSessionPriceCents();
 const formatUsd = cents => `$${(cents / 100).toFixed(2)}`;
+
+const MY_GIFTS_KEY = 'ct-my-gifts-v1';
+function getMyGifts() {
+  try {
+    const v = JSON.parse(localStorage.getItem(MY_GIFTS_KEY));
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+function saveMyGift(id, ownerToken) {
+  if (!id || !ownerToken) return;
+  try {
+    const list = getMyGifts().filter(g => g && g.id !== id);
+    list.unshift({ id, ownerToken, updatedAt: Date.now() });
+    localStorage.setItem(MY_GIFTS_KEY, JSON.stringify(list.slice(0, 24)));
+  } catch {}
+}
+function getGiftOwnerToken(id) {
+  if (!id) return '';
+  return getMyGifts().find(g => g && g.id === id)?.ownerToken || '';
+}
+function getCombinedOwnerTokens() {
+  const seen = new Set();
+  const list = [];
+  for (const t of [
+    state.ownerToken,
+    getGiftOwnerToken(state.giftId),
+    ...getMyGifts().map(g => g?.ownerToken),
+    ...getAllOwnerTokens(),
+  ]) {
+    if (typeof t === 'string' && t && !seen.has(t)) {
+      seen.add(t);
+      list.push(t);
+    }
+  }
+  return list;
+}
 
 const RELS = [
   { k: 'bestie', en: 'Best friend' },
@@ -277,14 +315,153 @@ canvas.addEventListener('wheel', e => {
   targetDist = T.MathUtils.clamp(targetDist * (e.deltaY > 0 ? 1.07 : 0.93), 4.6, 9.8);
 }, { passive: false });
 
+function updateCameraFromOrbit() {
+  const r = dist * Math.cos(el);
+  camera.position.set(r * Math.sin(az), 0.78 + dist * Math.sin(el), r * Math.cos(az));
+  camera.lookAt(0, 0.76, 0);
+}
+
 function resizeCanvas() {
+  if (state.recording) return;
   const rect = canvas.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(rect.width, rect.height, false);
   camera.aspect = rect.width / rect.height;
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resizeCanvas).observe(canvas);
+
+function wrapOverlayLines(ctx, text, maxWidth, maxLines = 2) {
+  const raw = String(text || '').trim();
+  if (!raw) return [''];
+  if (ctx.measureText(raw).width <= maxWidth) return [raw];
+  const hasSpaces = /\s/.test(raw);
+  const tokens = hasSpaces ? raw.split(/\s+/) : [...raw];
+  const joiner = hasSpaces ? ' ' : '';
+  const lines = [];
+  let line = '';
+  for (const tok of tokens) {
+    const candidate = line ? `${line}${joiner}${tok}` : tok;
+    if (ctx.measureText(candidate).width <= maxWidth || !line) {
+      line = candidate;
+    } else {
+      lines.push(line);
+      line = tok;
+      if (lines.length === maxLines - 1) break;
+    }
+  }
+  if (line) {
+    if (lines.length === maxLines - 1) {
+      const consumed = hasSpaces
+        ? lines.join(' ').split(/\s+/).length
+        : lines.join('').length;
+      let rest = tokens.slice(consumed).join(joiner);
+      if (ctx.measureText(rest).width > maxWidth) {
+        while (rest.length > 1 && ctx.measureText(`${rest}…`).width > maxWidth) {
+          rest = rest.slice(0, -1).trimEnd();
+        }
+        lines.push(`${rest}…`);
+      } else {
+        lines.push(rest);
+      }
+    } else {
+      lines.push(line);
+    }
+  }
+  return lines.slice(0, maxLines);
+}
+
+function drawExportOverlay(ctx, W, H) {
+  // Gold inner hairline border
+  ctx.strokeStyle = 'rgba(235, 198, 128, 0.78)';
+  ctx.lineWidth = Math.max(2, W * 0.0028);
+  ctx.strokeRect(W * 0.035, H * 0.028, W * 0.93, H * 0.944);
+
+  // Engraved dedication plaque backdrop at bottom
+  const barY = H * 0.78;
+  const barH = H * 0.175;
+  const grad = ctx.createLinearGradient(0, barY - H * 0.03, 0, H);
+  grad.addColorStop(0, 'rgba(16, 9, 13, 0)');
+  grad.addColorStop(0.32, 'rgba(18, 9, 14, 0.78)');
+  grad.addColorStop(1, 'rgba(14, 7, 11, 0.93)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, barY - H * 0.03, W, H - barY + H * 0.03);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f2cc80';
+  ctx.font = `700 ${Math.round(W * 0.028)}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
+  const toLabel = state.recipient ? `✦ FOR ${state.recipient.toUpperCase()} ✦` : '✦ MERRY CHRISTMAS ✦';
+  ctx.fillText(toLabel, W / 2, barY + barH * 0.2, W * 0.85);
+
+  const greetingFontSize = Math.round(W * 0.034);
+  ctx.fillStyle = '#fff8ea';
+  ctx.font = `600 ${greetingFontSize}px Georgia, "Times New Roman", serif`;
+  const lines = wrapOverlayLines(ctx, state.greeting || 'Merry Christmas!', W * 0.82, 2);
+  const lineHeight = greetingFontSize * 1.28;
+  const centerY = barY + barH * (state.sender ? 0.53 : 0.58);
+  const startY = centerY - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((ln, idx) => {
+    ctx.fillText(ln, W / 2, startY + idx * lineHeight);
+  });
+
+  if (state.sender) {
+    ctx.fillStyle = 'rgba(255, 240, 212, 0.82)';
+    ctx.font = `500 ${Math.round(W * 0.024)}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText(`— ${state.sender}`, W / 2, barY + barH * 0.86, W * 0.8);
+  }
+
+  if (!state.unlocked) {
+    ctx.fillStyle = 'rgba(255, 236, 196, 0.54)';
+    ctx.font = `700 ${Math.round(W * 0.024)}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
+    ctx.fillText('PREVIEW · DECOMYTREE.CHRISTMAS', W / 2, H * 0.068);
+  }
+}
+
+function createBestMediaRecorder(stream, { hasAudio, videoBitsPerSecond, audioBitsPerSecond }) {
+  const candidates = hasAudio
+    ? [
+        'video/mp4;codecs=avc1.640028,mp4a.40.2',
+        'video/mp4;codecs=avc1.4d002a,mp4a.40.2',
+        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+        'video/mp4;codecs=avc1,mp4a.40.2',
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/mp4',
+        'video/webm',
+      ]
+    : [
+        'video/mp4;codecs=avc1.640028',
+        'video/mp4;codecs=avc1.4d002a',
+        'video/mp4;codecs=avc1.42E01E',
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm',
+      ];
+
+  for (const mimeType of candidates) {
+    if (typeof MediaRecorder.isTypeSupported === 'function' && !MediaRecorder.isTypeSupported(mimeType)) {
+      continue;
+    }
+    try {
+      const opts = { mimeType, videoBitsPerSecond };
+      if (hasAudio) opts.audioBitsPerSecond = audioBitsPerSecond;
+      return { recorder: new MediaRecorder(stream, opts), mime: mimeType };
+    } catch {}
+  }
+
+  try {
+    const opts = { videoBitsPerSecond };
+    if (hasAudio) opts.audioBitsPerSecond = audioBitsPerSecond;
+    const recorder = new MediaRecorder(stream, opts);
+    return { recorder, mime: recorder.mimeType || '' };
+  } catch {
+    const recorder = new MediaRecorder(stream);
+    return { recorder, mime: recorder.mimeType || '' };
+  }
+}
 
 /* ============================================================================
  * 1080p 3D Cinematic Orbit Video Recorder (4s Preview vs 8s Watermark-Free HD!)
@@ -300,169 +477,212 @@ async function record3DVideo() {
     return;
   }
 
+  const durationMs = state.unlocked ? 8000 : 4000;
+  const durationSec = durationMs / 1000;
+  const FPS = 30;
+  const W = 1080;
+  const H = 1350;
+
+  // Create Web Audio music-box soundtrack synchronously inside the click gesture so AudioContext unlocks
+  const wasAudioEnabled = audio.isEnabled();
+  const soundtrack = createGiftVideoSoundtrack(durationSec, { monitor: wasAudioEnabled });
+
   state.recording = true;
   btn.disabled = true;
-  const durationMs = state.unlocked ? 8000 : 4000;
-  const W = state.unlocked ? 1080 : 720;
-  const H = state.unlocked ? 1350 : 900;
+  if (wasAudioEnabled) audio.setDucked(true);
+
+  const prevPixelRatio = renderer.getPixelRatio();
+  const prevOrbit = state.autoOrbit;
+  state.autoOrbit = false;
+
+  // Render WebGL natively at full 1080x1350 (1:1 crisp pixels — zero upscaling blur)
+  renderer.setPixelRatio(1);
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
 
   const comp = document.createElement('canvas');
   comp.width = W;
   comp.height = H;
-  const cctx = comp.getContext('2d');
-
-  const stream = comp.captureStream(30);
-  const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
-    .find(m => MediaRecorder.isTypeSupported(m)) || '';
-
-  const chunks = [];
-  const recorder = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: state.unlocked ? 6500000 : 2200000 } : undefined);
-  recorder.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const cctx = comp.getContext('2d', { alpha: false });
+  cctx.imageSmoothingEnabled = true;
+  cctx.imageSmoothingQuality = 'high';
 
   const startAz = az;
-  const prevOrbit = state.autoOrbit;
-  state.autoOrbit = false;
-  const startTime = performance.now();
-
-  status.hidden = false;
-  status.textContent = `🎬 Rendering ${state.unlocked ? '8s 1080p HD' : '4s preview'} 3D orbit video…`;
-  snowglobe.shake(0.95);
-
-  recorder.start();
-
-  const drawFrame = now => {
-    const elapsed = now - startTime;
-    const p = Math.min(1, elapsed / durationMs);
-    // Smooth full 360° orbit during recording!
-    targetAz = startAz + p * Math.PI * 2;
-    az = targetAz;
+  const renderCompositeFrame = (p, dt) => {
+    clock += dt;
+    az = startAz + p * Math.PI * 2;
+    targetAz = az;
+    updateCameraFromOrbit();
+    snowglobe.update(dt, clock, state.theme);
+    garland.update(clock);
+    celebrationAura.update(clock);
     renderer.render(scene, camera);
 
-    // Composite crisp 3D frame + festive vignette + engraved dedication card
-    cctx.fillStyle = '#12191d';
+    cctx.fillStyle = '#0b151e';
     cctx.fillRect(0, 0, W, H);
-    const srcAspect = canvas.width / Math.max(1, canvas.height);
-    const dstAspect = W / H;
-    let sx = 0, sy = 0, cw = canvas.width, ch = canvas.height;
-    if (srcAspect > dstAspect) { cw = canvas.height * dstAspect; sx = (canvas.width - cw) * 0.5; }
-    else { ch = canvas.width / dstAspect; sy = (canvas.height - ch) * 0.5; }
-    cctx.drawImage(canvas, sx, sy, cw, ch, 0, 0, W, H);
-
-    // Gold inner hairline border
-    cctx.strokeStyle = 'rgba(235, 198, 128, 0.72)';
-    cctx.lineWidth = Math.max(2, W * 0.003);
-    cctx.strokeRect(W * 0.035, H * 0.028, W * 0.93, H * 0.944);
-
-    // Engraved dedication plaque at bottom
-    const barY = H * 0.79;
-    const barH = H * 0.16;
-    const grad = cctx.createLinearGradient(0, barY - 30, 0, H);
-    grad.addColorStop(0, 'rgba(16, 9, 13, 0)');
-    grad.addColorStop(0.35, 'rgba(18, 9, 14, 0.78)');
-    grad.addColorStop(1, 'rgba(14, 7, 11, 0.92)');
-    cctx.fillStyle = grad;
-    cctx.fillRect(0, barY - 30, W, H - barY + 30);
-
-    cctx.textAlign = 'center';
-    cctx.fillStyle = '#f2cc80';
-    cctx.font = `700 ${Math.round(W * 0.03)}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
-    const toLabel = state.recipient ? `✦ FOR ${state.recipient.toUpperCase()} ✦` : '✦ MERRY CHRISTMAS ✦';
-    cctx.fillText(toLabel, W / 2, barY + barH * 0.25, W * 0.85);
-
-    cctx.fillStyle = '#fff8ea';
-    cctx.font = `600 ${Math.round(W * 0.04)}px Georgia, "Times New Roman", serif`;
-    cctx.fillText(state.greeting || 'Merry Christmas!', W / 2, barY + barH * 0.58, W * 0.84);
-
-    if (state.sender) {
-      cctx.fillStyle = 'rgba(255, 240, 212, 0.78)';
-      cctx.font = `500 ${Math.round(W * 0.024)}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
-      cctx.fillText(`— ${state.sender}`, W / 2, barY + barH * 0.85, W * 0.8);
-    }
-
-    if (!state.unlocked) {
-      cctx.fillStyle = 'rgba(255, 236, 196, 0.48)';
-      cctx.font = `700 ${Math.round(W * 0.026)}px system-ui, sans-serif`;
-      cctx.fillText('PREVIEW · DECOMYTREE.CHRISTMAS', W / 2, H * 0.08);
-    }
-
-    if (p < 1) {
-      requestAnimationFrame(drawFrame);
-    } else {
-      recorder.stop();
-    }
+    cctx.drawImage(canvas, 0, 0, W, H);
+    drawExportOverlay(cctx, W, H);
   };
 
-  recorder.onstop = () => {
-    const blob = new Blob(chunks, { type: mime || 'video/webm' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `3d-snowglobe-gift-${state.unlocked ? 'hd' : 'preview'}.${mime.includes('mp4') ? 'mp4' : 'webm'}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 30000);
-
+  let cleanedUp = false;
+  let activeStream = null;
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    if (activeStream) {
+      activeStream.getTracks().forEach(t => { try { t.stop(); } catch {} });
+      activeStream = null;
+    }
+    if (soundtrack) soundtrack.stop();
+    if (wasAudioEnabled) audio.setDucked(false);
     state.recording = false;
     state.autoOrbit = prevOrbit;
+    lastFrame = performance.now();
+    renderer.setPixelRatio(prevPixelRatio);
+    resizeCanvas();
     btn.disabled = false;
-    status.textContent = state.unlocked
-      ? '✅ 1080p watermark-free 3D video downloaded!'
-      : '✅ 4s preview saved! Unlock the full keepsake for 8s 1080p HD with no watermark.';
   };
 
-  requestAnimationFrame(drawFrame);
+  try {
+    // Trigger snow flurry and pre-render frame 0 BEFORE starting MediaRecorder so the initial keyframe is crisp
+    snowglobe.shake(0.95);
+    renderCompositeFrame(0, 1 / FPS);
+
+    const videoStream = comp.captureStream(FPS);
+    const audioTracks = soundtrack?.stream ? soundtrack.stream.getAudioTracks() : [];
+    const hasAudio = audioTracks.length > 0;
+    const combinedStream = new MediaStream([
+      ...videoStream.getVideoTracks(),
+      ...audioTracks,
+    ]);
+    activeStream = combinedStream;
+
+    const { recorder, mime } = createBestMediaRecorder(combinedStream, {
+      hasAudio,
+      videoBitsPerSecond: state.unlocked ? 16_000_000 : 12_000_000,
+      audioBitsPerSecond: 192_000,
+    });
+
+    const chunks = [];
+    recorder.ondataavailable = e => {
+      if (e.data && e.data.size) chunks.push(e.data);
+    };
+
+    recorder.onerror = () => {
+      cleanup();
+      status.hidden = false;
+      status.textContent = '⚠️ Video recording failed in this browser. Try saving the HD Keepsake PNG instead.';
+    };
+
+    recorder.onstop = () => {
+      const actualMime = recorder.mimeType || mime || 'video/webm';
+      const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
+      if (chunks.length) {
+        const blob = new Blob(chunks, { type: actualMime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `3d-snowglobe-gift-${state.unlocked ? '1080p' : 'preview'}.${ext}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+
+      cleanup();
+      status.textContent = state.unlocked
+        ? '✅ 1080p HD 3D video with holiday music downloaded!'
+        : '✅ 4s 1080p preview with music saved! Unlock the full keepsake for 8s watermark-free HD.';
+    };
+
+    status.hidden = false;
+    const modeLabel = state.unlocked ? '8s 1080p HD' : '4s 1080p preview';
+    status.textContent = `🎬 Rendering ${modeLabel} 3D orbit video${hasAudio ? ' with music' : ''}… 0%`;
+
+    if (soundtrack) await soundtrack.start();
+    recorder.start();
+
+    const startTime = performance.now();
+    let lastDraw = startTime;
+    let lastPct = 0;
+
+    const drawFrame = now => {
+      if (cleanedUp) return;
+      const elapsed = now - startTime;
+      const p = Math.min(1, elapsed / durationMs);
+
+      if (p < 1 && now - lastDraw < 30) {
+        requestAnimationFrame(drawFrame);
+        return;
+      }
+
+      const dt = Math.min(0.05, Math.max(1 / 120, (now - lastDraw) / 1000));
+      lastDraw = now;
+
+      renderCompositeFrame(p, dt);
+
+      const pct = Math.min(100, Math.round(p * 100));
+      if (pct !== lastPct) {
+        lastPct = pct;
+        status.textContent = `🎬 Rendering ${modeLabel} 3D orbit video${hasAudio ? ' with music' : ''}… ${pct}%`;
+      }
+
+      if (p < 1) {
+        requestAnimationFrame(drawFrame);
+      } else {
+        // Hold briefly so the encoder flushes the final frame and music fade-out cleanly
+        setTimeout(() => {
+          if (recorder.state !== 'inactive') recorder.stop();
+        }, 120);
+      }
+    };
+
+    requestAnimationFrame(drawFrame);
+  } catch {
+    cleanup();
+    status.hidden = false;
+    status.textContent = '⚠️ Could not start video recording in this browser. Try saving the Keepsake PNG instead.';
+  }
 }
 
 function saveKeepsakePng() {
-  renderer.render(scene, camera);
-  const W = state.unlocked ? 1440 : 900;
-  const H = state.unlocked ? 1800 : 1125;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#0b151e';
-  ctx.fillRect(0, 0, W, H);
-  const srcAspect = canvas.width / Math.max(1, canvas.height);
-  const dstAspect = W / H;
-  let sx = 0, sy = 0, cw = canvas.width, ch = canvas.height;
-  if (srcAspect > dstAspect) { cw = canvas.height * dstAspect; sx = (canvas.width - cw) * 0.5; }
-  else { ch = canvas.width / dstAspect; sy = (canvas.height - ch) * 0.5; }
-  ctx.drawImage(canvas, sx, sy, cw, ch, 0, 0, W, H);
+  if (state.recording) return;
+  const maxDim = Math.min(4096, renderer.capabilities.maxTextureSize || 4096);
+  const targetW = state.unlocked ? 2160 : 1080;
+  const targetH = state.unlocked ? 2700 : 1350;
+  const scale = Math.min(1, maxDim / Math.max(targetW, targetH));
+  const W = Math.round(targetW * scale);
+  const H = Math.round(targetH * scale);
 
-  ctx.strokeStyle = 'rgba(235, 198, 128, 0.8)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(W * 0.035, H * 0.028, W * 0.93, H * 0.944);
+  const prevPixelRatio = renderer.getPixelRatio();
+  state.recording = true;
+  try {
+    renderer.setPixelRatio(1);
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+    updateCameraFromOrbit();
+    renderer.render(scene, camera);
 
-  const barY = H * 0.79;
-  const grad = ctx.createLinearGradient(0, barY - 40, 0, H);
-  grad.addColorStop(0, 'rgba(16, 9, 13, 0)');
-  grad.addColorStop(0.35, 'rgba(18, 9, 14, 0.78)');
-  grad.addColorStop(1, 'rgba(14, 7, 11, 0.92)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, barY - 40, W, H - barY + 40);
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d', { alpha: false });
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#0b151e';
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(canvas, 0, 0, W, H);
+    drawExportOverlay(ctx, W, H);
 
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#f2cc80';
-  ctx.font = `700 ${Math.round(W * 0.03)}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
-  ctx.fillText(state.recipient ? `✦ FOR ${state.recipient.toUpperCase()} ✦` : '✦ MERRY CHRISTMAS ✦', W / 2, H * 0.84, W * 0.85);
-  ctx.fillStyle = '#fff8ea';
-  ctx.font = `600 ${Math.round(W * 0.038)}px Georgia, "Times New Roman", serif`;
-  ctx.fillText(state.greeting || 'Merry Christmas!', W / 2, H * 0.895, W * 0.85);
-  if (state.sender) {
-    ctx.fillStyle = 'rgba(255, 240, 212, 0.82)';
-    ctx.font = `500 ${Math.round(W * 0.024)}px -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`;
-    ctx.fillText(`— ${state.sender}`, W / 2, H * 0.938, W * 0.8);
+    const a = document.createElement('a');
+    a.href = c.toDataURL('image/png');
+    a.download = `3d-snowglobe-${state.unlocked ? '4k' : 'preview'}.png`;
+    a.click();
+  } finally {
+    state.recording = false;
+    renderer.setPixelRatio(prevPixelRatio);
+    resizeCanvas();
   }
-  if (!state.unlocked) {
-    ctx.fillStyle = 'rgba(255, 236, 196, 0.5)';
-    ctx.font = `700 ${Math.round(W * 0.025)}px system-ui, sans-serif`;
-    ctx.fillText('PREVIEW · DECOMYTREE.CHRISTMAS', W / 2, H * 0.075);
-  }
-
-  const a = document.createElement('a');
-  a.href = c.toDataURL('image/png');
-  a.download = `3d-snowglobe-${state.unlocked ? '4k' : 'preview'}.png`;
-  a.click();
 }
 
 /* ============================================================================
@@ -522,10 +742,18 @@ function applyLanguage() {
     '<li><b>8-second 1080p 3D Orbit Video</b> with zero watermark (ready for Reels &amp; TikTok)</li><li><b>4K Watermark-Free Keepsake PNG</b></li><li><b>Dedicated Interactive 3D Gift Page</b> with wax-seal unveil for your recipient</li>';
 
   $('#pts-track-title').textContent = '⭐ Option 1: Unlock Free with 30 Star Points';
-  $('#pts-track-desc').textContent =
-    'Earn +1 Star Point for every friend who visits your 3D tree, every tree grown across 5 waves, and every gift preview open.';
   $('#btn-redeem-points').textContent = '⭐ Redeem 30 Points (Free)';
-  $('#btn-earn-points').textContent = 'Share my tree to earn points →';
+  $('#btn-earn-points').textContent = '🎄 Share My 3D Tree →';
+  try {
+    if (window.self !== window.top && /decomytree\.christmas/i.test(document.referrer || '')) {
+      for (const id of ['#btn-earn-points', '#viral-make-tree']) {
+        const el = $(id);
+        if (el) { el.href = 'https://decomytree.christmas/'; el.target = '_top'; }
+      }
+      const pricingEl = $('#link-pricing-detail');
+      if (pricingEl) { pricingEl.target = '_blank'; pricingEl.rel = 'noopener'; }
+    }
+  } catch {}
 
   $('#pay-track-title').textContent = '💳 Option 2: One-Time Guest Pass (No Subscription)';
   $('#pay-track-desc').textContent =
@@ -534,9 +762,22 @@ function applyLanguage() {
   $('#btn-checkout').textContent = `Unlock ${formatUsd(sessionPriceCents)}`;
   $('#link-pricing-detail').textContent = 'View pricing & refund policy';
 
+  const unlockedBadgeEl = $('#unlocked-badge');
+  if (unlockedBadgeEl) {
+    unlockedBadgeEl.textContent = state.unlocked
+      ? (state.mode === 'recipient' ? '✨ 3D Keepsake Gift' : '✨ 3D Keepsake Unlocked')
+      : '🎁 3D Gift Preview';
+    unlockedBadgeEl.classList.toggle('success', state.unlocked);
+  }
   $('#unlocked-title').textContent = state.mode === 'recipient'
     ? `🎁 A 3D Holiday Gift for ${state.recipient}`
     : 'Full 3D Keepsake Unlocked!';
+  const unlockedDescEl = $('#unlocked-desc');
+  if (unlockedDescEl) {
+    unlockedDescEl.textContent = state.unlocked
+      ? 'You can now record an 8-second 1080p watermark-free 3D orbit video, download a 4K keepsake PNG, or share the interactive 3D gift link.'
+      : 'Drag to orbit this personalized 3D snowglobe, tap Shake for swirling snow, or turn on the Music Box.';
+  }
   $('#viral-cta-title').textContent = '🎄 Want Your Own 3D Christmas Tree?';
   $('#viral-cta-desc').textContent = 'Free in browser — friends hang 3D ornaments with Dec 25 notes, and every visit earns Star Points!';
   $('#viral-make-tree').textContent = 'Make My 3D Tree';
@@ -548,17 +789,38 @@ function applyLanguage() {
 }
 
 function paintPointsUI() {
-  const avail = state.points?.available || 0;
-  const cost = state.points?.giftUnlockCost || 30;
+  const p = state.points || {};
+  const avail = p.available || 0;
+  const cost = p.giftUnlockCost || 30;
+  const views = p.views || 0;
+  const grown = p.grown || 0;
+  const giftOpens = p.giftOpens || 0;
+  const spent = p.spent || 0;
   $('#pts-counter').textContent = `${avail} / ${cost} pts`;
   $('#pts-bar-fill').style.width = `${Math.min(100, Math.round((avail / cost) * 100))}%`;
   $('#btn-redeem-points').disabled = avail < cost || !state.giftId;
+  if ($('#pts-views')) $('#pts-views').textContent = `${views} pt${views === 1 ? '' : 's'}`;
+  if ($('#pts-grown')) $('#pts-grown').textContent = `${grown} pt${grown === 1 ? '' : 's'}`;
+  if ($('#pts-gifts')) $('#pts-gifts').textContent = `${giftOpens} / 20`;
+  const tipEl = $('#pts-track-desc');
+  if (tipEl) {
+    if (avail >= cost) {
+      tipEl.textContent = '🎉 You have enough Star Points! Tap Redeem above to unlock for free.';
+    } else if (getAllOwnerTokens().length === 0) {
+      tipEl.textContent = 'Tip: Copy this preview link for friends now, or open 3D Studio and tap Share Tree to earn points faster (self-clicks do not count).';
+    } else {
+      const need = cost - avail;
+      tipEl.textContent = `${need} more point${need === 1 ? '' : 's'} to unlock free${spent > 0 ? ` (${spent} spent previously)` : ''}. Tap ↻ after friends visit to refresh.`;
+    }
+  }
 }
 
 async function fetchPoints() {
-  const tokens = getAllOwnerTokens();
-  if (state.ownerToken && !tokens.includes(state.ownerToken)) tokens.push(state.ownerToken);
-  if (!tokens.length) return;
+  const tokens = getCombinedOwnerTokens();
+  if (!tokens.length) {
+    paintPointsUI();
+    return;
+  }
   try {
     const res = await fetch(api('/api/points'), {
       method: 'POST',
@@ -574,6 +836,16 @@ async function fetchPoints() {
 
 function showUnlockedView() {
   state.unlocked = true;
+  applyThemeMood(state.theme);
+  $('#maker-panel').hidden = true;
+  $('#unlock-panel').hidden = true;
+  $('#unlocked-panel').hidden = false;
+  const shareUrl = `${location.origin}${location.pathname}?g=${state.giftId}`;
+  $('#gift-share-url').value = shareUrl;
+  applyLanguage();
+}
+
+function showRecipientView() {
   applyThemeMood(state.theme);
   $('#maker-panel').hidden = true;
   $('#unlock-panel').hidden = true;
@@ -677,6 +949,8 @@ $('#gift-form').onsubmit = async e => {
     if (!res.ok || !data.gift) throw new Error(data.error || 'create_failed');
     state.giftId = data.gift.id;
     state.ownerToken = data.ownerToken || '';
+    state.mode = 'maker';
+    saveMyGift(state.giftId, state.ownerToken);
     try {
       const u = new URL(location.href);
       u.searchParams.set('g', state.giftId);
@@ -692,12 +966,32 @@ $('#gift-form').onsubmit = async e => {
   }
 };
 
+$('#btn-refresh-pts')?.addEventListener('click', async () => {
+  const btn = $('#btn-refresh-pts');
+  btn.disabled = true;
+  await fetchPoints();
+  btn.disabled = false;
+});
+
+$('#btn-copy-preview-pts')?.addEventListener('click', async () => {
+  if (!state.giftId) return;
+  const btn = $('#btn-copy-preview-pts');
+  const shareUrl = `${location.origin}${location.pathname}?g=${state.giftId}`;
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    const old = btn.textContent;
+    btn.textContent = '✅ Link Copied!';
+    setTimeout(() => { btn.textContent = old; }, 2200);
+  } catch {
+    prompt('Copy your 3D Gift preview link:', shareUrl);
+  }
+});
+
 $('#btn-redeem-points').onclick = async () => {
   const btn = $('#btn-redeem-points');
   btn.disabled = true;
   try {
-    const tokens = getAllOwnerTokens();
-    if (state.ownerToken && !tokens.includes(state.ownerToken)) tokens.push(state.ownerToken);
+    const tokens = getCombinedOwnerTokens();
     const res = await fetch(api(`/api/gifts/${encodeURIComponent(state.giftId)}/unlock-points`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -766,6 +1060,8 @@ $('#btn-checkout').onclick = async () => {
   msg.hidden = true;
   try {
     const email = $('#inp-checkout-email').value.trim();
+    const checkoutOwnerToken = state.ownerToken || getGiftOwnerToken(state.giftId) || getAllOwnerTokens()[0] || '';
+    if (checkoutOwnerToken) saveMyGift(state.giftId, checkoutOwnerToken);
     const res = await fetch(api('/api/checkout'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -773,7 +1069,7 @@ $('#btn-checkout').onclick = async () => {
         productKey: `gift-${sessionPriceCents}`,
         targetId: state.giftId,
         email,
-        ownerToken: state.ownerToken || getAllOwnerTokens()[0] || '',
+        ownerToken: checkoutOwnerToken,
         returnUrl: `${location.origin}${location.pathname}?g=${state.giftId}`,
       }),
     });
@@ -804,11 +1100,12 @@ let clock = 0;
 let lastFrame = performance.now();
 function animate(now) {
   requestAnimationFrame(animate);
+  if (state.recording) return;
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
   lastFrame = now;
   clock += dt;
 
-  if (state.autoOrbit && !state.recording) {
+  if (state.autoOrbit) {
     targetAz += dt * 0.34;
   }
   const damp = 1 - Math.exp(-dt * 8);
@@ -816,9 +1113,7 @@ function animate(now) {
   el += (targetEl - el) * damp;
   dist += (targetDist - dist) * damp;
 
-  const r = dist * Math.cos(el);
-  camera.position.set(r * Math.sin(az), 0.78 + dist * Math.sin(el), r * Math.cos(az));
-  camera.lookAt(0, 0.76, 0);
+  updateCameraFromOrbit();
 
   snowglobe.update(dt, clock, state.theme);
   garland.update(clock);
@@ -834,8 +1129,20 @@ async function boot() {
   state.greeting = HINTS[0];
   $('#inp-greeting').value = state.greeting;
 
-  // Check returning from Stripe Checkout (?paid=1&order=ord_...)
+  // Check returning from Stripe Checkout (?paid=1&order=ord_... or ?canceled=1)
   const orderId = qs.get('order');
+  const returnedCanceled = qs.get('canceled') === '1';
+  const returnedPaid = qs.get('paid') === '1';
+  const cleanCheckoutParams = () => {
+    try {
+      const clean = new URL(location.href);
+      clean.searchParams.delete('paid');
+      clean.searchParams.delete('order');
+      clean.searchParams.delete('canceled');
+      window.history.replaceState(null, '', clean.pathname + clean.search);
+    } catch {}
+  };
+
   if (orderId) {
     for (let i = 0; i < 4; i++) {
       try {
@@ -843,38 +1150,48 @@ async function boot() {
         const s = await r.json();
         if (s?.status === 'paid') {
           state.unlocked = true;
-          try {
-            const clean = new URL(location.href);
-            clean.searchParams.delete('paid');
-            clean.searchParams.delete('order');
-            clean.searchParams.delete('canceled');
-            window.history.replaceState(null, '', clean.pathname + clean.search);
-          } catch {}
+          cleanCheckoutParams();
           break;
         }
       } catch {}
       await new Promise(r => setTimeout(r, 900));
     }
+  } else if (returnedCanceled) {
+    cleanCheckoutParams();
   }
 
   // If viewing an existing Gift Reel (?g=<id>)
   if (state.giftId) {
     try {
-      const res = await fetch(api(`/api/gifts/${encodeURIComponent(state.giftId)}?cid=${encodeURIComponent(clientId)}`));
+      const candidateOwnerToken = state.ownerToken || getGiftOwnerToken(state.giftId) || getAllOwnerTokens()[0] || '';
+      if (candidateOwnerToken) state.ownerToken = candidateOwnerToken;
+      const headers = candidateOwnerToken ? { 'X-Owner-Token': candidateOwnerToken } : {};
+      const res = await fetch(
+        api(`/api/gifts/${encodeURIComponent(state.giftId)}?cid=${encodeURIComponent(clientId)}`),
+        { headers }
+      );
       if (res.ok) {
         const data = await res.json();
         const g = data.gift;
         state.recipient = g.recipientName;
         state.sender = g.senderName;
+        state.rel = g.relationship || state.rel;
         state.greeting = g.greeting;
         state.theme = g.theme || 'snowglobe';
         state.treeKey = g.treeKey || 'pine';
         state.backdrop = g.backdrop || 'room';
         state.light = g.light || 'warm';
         state.items = g.items || [];
-        state.unlocked = Boolean(g.unlocked);
+        state.unlocked = state.unlocked || Boolean(g.unlocked);
+        if (PRICE_TIERS.includes(Number(g.priceCents))) sessionPriceCents = Number(g.priceCents);
+        $('#inp-recipient').value = state.recipient;
+        $('#inp-sender').value = state.sender;
+        $('#inp-greeting').value = state.greeting;
 
-        if (!data.isOwner && !qs.get('paid')) {
+        const isOwnerView = Boolean(data.isOwner || returnedCanceled || returnedPaid);
+        state.mode = isOwnerView ? 'maker' : 'recipient';
+
+        if (!isOwnerView) {
           // Recipient sees the dramatic wax-seal envelope cover first!
           $('#gift-layout').hidden = true;
           $('#envelope-cover').hidden = false;
@@ -891,8 +1208,21 @@ async function boot() {
           };
         }
 
-        if (state.unlocked || !data.isOwner) showUnlockedView();
-        else showUnlockView();
+        if (state.unlocked) {
+          showUnlockedView();
+        } else if (isOwnerView) {
+          showUnlockView();
+          const msg = $('#checkout-msg');
+          if (msg && returnedCanceled) {
+            msg.textContent = 'Payment was not completed. No charge was made — you can try again anytime or unlock free with 30 Star Points.';
+            msg.hidden = false;
+          } else if (msg && returnedPaid) {
+            msg.textContent = 'Payment has not been confirmed yet. If you just paid, refresh in a moment — otherwise you can try checkout again.';
+            msg.hidden = false;
+          }
+        } else {
+          showRecipientView();
+        }
       }
     } catch {}
   } else if (state.sourceTreeId) {

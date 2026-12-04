@@ -10,14 +10,19 @@
   <script>
     (function () {
       try {
-        if (window.self !== window.top) return;
+        if (window.self !== window.top) {
+          document.documentElement.classList.add('is-embedded');
+          return;
+        }
         var s = document.createElement('script');
         s.defer = true;
         s.src = 'https://www.pvuv.ai/f.js';
         s.setAttribute('data-site', 'WqALTgXX');
         s.setAttribute('data-api', 'https://in.pvuv.ai');
         document.head.appendChild(s);
-      } catch (e) {}
+      } catch (e) {
+        document.documentElement.classList.add('is-embedded');
+      }
     })();
   </script>
   <style>
@@ -36,6 +41,7 @@
       border-bottom: 1px solid rgba(231, 190, 115, 0.25);
       background: rgba(16, 10, 14, 0.55);
     }
+    html.is-embedded header { display: none; }
     header a { color: var(--cream); text-decoration: none; font-weight: 650; font-size: 13.5px; }
     header nav { display: flex; gap: 14px; align-items: center; }
     main { max-width: 820px; margin: 0 auto; padding: 30px 20px 60px; }
@@ -111,7 +117,7 @@
       <ul id="list-points">
         <li><b>30 Star Points</b> = Free Full 3D Snowglobe Keepsake Unlock</li>
         <li><b>20 Star Points</b> = Free World Tree Golden Halo Upgrade</li>
-        <li><b>How to earn</b>: +1 pt per unique visitor opening your 3D tree, +1 pt per new tree grown across waves 1–5, +1 pt per gift preview open (up to 20).</li>
+        <li><b>How to earn (auto-tracked in your browser, no login)</b>: +1 pt for each unique friend who opens your shared 3D tree (<b>Share Tree</b>), +1 pt for each new 3D tree friends create from your link (up to 5 hops), and +1 pt per unique friend opening your 3D gift preview link (up to 20 pts).</li>
       </ul>
 
       <h2 id="h-restore">4. Restore a Guest Purchase</h2>

@@ -12,14 +12,19 @@
   <script>
     (function () {
       try {
-        if (window.self !== window.top) return;
+        if (window.self !== window.top) {
+          document.documentElement.classList.add('is-embedded');
+          return;
+        }
         var s = document.createElement('script');
         s.defer = true;
         s.src = 'https://www.pvuv.ai/f.js';
         s.setAttribute('data-site', 'WqALTgXX');
         s.setAttribute('data-api', 'https://in.pvuv.ai');
         document.head.appendChild(s);
-      } catch (e) {}
+      } catch (e) {
+        document.documentElement.classList.add('is-embedded');
+      }
     })();
   </script>
 </head>
@@ -126,15 +131,32 @@
           <div class="track-box points-track">
             <div class="track-head">
               <strong id="pts-track-title">⭐ Option 1: Unlock Free with 30 Star Points</strong>
-              <span class="pts-counter" id="pts-counter">0 / 30 pts</span>
+              <span class="pts-counter-wrap">
+                <span class="pts-counter" id="pts-counter">0 / 30 pts</span>
+                <button type="button" id="btn-refresh-pts" class="pts-refresh-btn" title="Refresh Star Points" aria-label="Refresh Star Points">↻</button>
+              </span>
             </div>
             <div class="pts-bar"><span id="pts-bar-fill" style="width:0%"></span></div>
-            <p class="track-desc" id="pts-track-desc">
-              Earn +1 Star Point for every friend who visits your 3D tree, every tree grown across 5 waves, and every gift preview open.
-            </p>
+            <p class="pts-how-label" id="pts-how-label">How to earn points (auto-tracked in this browser, no login):</p>
+            <ul class="pts-ways" id="pts-ways">
+              <li>
+                <span><b>+1 pt</b> · A friend opens your shared 3D tree (<b>Share Tree</b>)</span>
+                <span class="pts-pill" id="pts-views">0</span>
+              </li>
+              <li>
+                <span><b>+1 pt</b> · A friend makes their own 3D tree from your link</span>
+                <span class="pts-pill" id="pts-grown">0</span>
+              </li>
+              <li>
+                <span><b>+1 pt</b> · Someone opens this gift preview link (up to 20)</span>
+                <span class="pts-pill" id="pts-gifts">0 / 20</span>
+              </li>
+            </ul>
+            <p class="track-desc pts-tip" id="pts-track-desc"></p>
             <div class="track-actions">
               <button type="button" id="btn-redeem-points" class="btn-gold" disabled>⭐ Redeem 30 Points (Free)</button>
-              <a href="../" id="btn-earn-points" class="btn-outline small">Share my tree to earn points →</a>
+              <button type="button" id="btn-copy-preview-pts" class="btn-outline small">🔗 Copy Preview Link</button>
+              <a href="../" id="btn-earn-points" class="btn-outline small">🎄 Share My 3D Tree →</a>
             </div>
           </div>
 

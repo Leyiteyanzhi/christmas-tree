@@ -30,6 +30,7 @@ html, body {
   background: rgba(16, 10, 14, 0.55);
   backdrop-filter: blur(12px);
 }
+html.is-embedded .gift-header { display: none; }
 .gift-brand {
   display: inline-flex;
   align-items: center;
@@ -364,9 +365,60 @@ html, body {
   font-size: 13.5px;
   color: #461722;
 }
+.pts-counter-wrap { display: inline-flex; align-items: center; gap: 6px; }
 .pts-counter { font-weight: 800; color: #9c6216; font-variant-numeric: tabular-nums; }
+.pts-refresh-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(156, 98, 22, 0.35);
+  background: rgba(255, 252, 244, 0.8);
+  color: #8c5512;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pts-refresh-btn:hover { background: #fff; border-color: #9c6216; }
 .pts-bar { height: 7px; border-radius: 999px; background: rgba(156, 98, 22, 0.18); overflow: hidden; margin-bottom: 8px; }
 .pts-bar span { display: block; height: 100%; background: linear-gradient(90deg, #d89b3c, #f6cf77); transition: width 320ms ease; }
+.pts-how-label { margin: 0 0 6px; font-size: 11.5px; font-weight: 700; color: #6e4516; }
+.pts-ways {
+  list-style: none;
+  margin: 0 0 9px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.pts-ways li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 253, 248, 0.78);
+  border: 1px solid rgba(186, 138, 74, 0.25);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #463228;
+}
+.pts-ways li b { color: #7c2434; }
+.pts-pill {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(156, 98, 22, 0.13);
+  color: #7d4c0e;
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.pts-tip { margin: 0 0 9px; font-size: 11.5px; color: #70584a; }
+.pts-tip:empty { display: none; }
 .track-desc { margin: 0 0 10px; font-size: 12px; line-height: 1.5; color: #5c4b41; }
 .track-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .price-tag s { color: #8c7b6f; font-size: 12.5px; margin-right: 4px; }

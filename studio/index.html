@@ -13,14 +13,19 @@
   <script>
     (function () {
       try {
-        if (window.self !== window.top) return;
+        if (window.self !== window.top) {
+          document.documentElement.classList.add('is-embedded');
+          return;
+        }
         var s = document.createElement('script');
         s.defer = true;
         s.src = 'https://www.pvuv.ai/f.js';
         s.setAttribute('data-site', 'WqALTgXX');
         s.setAttribute('data-api', 'https://in.pvuv.ai');
         document.head.appendChild(s);
-      } catch (e) {}
+      } catch (e) {
+        document.documentElement.classList.add('is-embedded');
+      }
     })();
   </script>
 </head>
@@ -34,14 +39,14 @@
       <span id="saved" class="save-state" aria-live="polite"></span>
       <a id="world-tree-link" class="world-tree-pill" href="../world-tree/">✦ World Tree</a>
       <a id="gift-reel-link" class="world-tree-pill gift-pill" href="../gift/">🔮 3D Gift</a>
-      <button type="button" id="discover-trees" class="help-button" disabled>Top Trees</button>
-      <button type="button" id="share-tree" class="help-button invite-pill" disabled>Invite</button>
+      <button type="button" id="discover-trees" class="help-button" disabled>Find a Tree</button>
+      <button type="button" id="share-tree" class="help-button invite-pill" disabled>Share Tree</button>
       <button type="button" id="toggle-audio" class="icon-pill" aria-pressed="false" title="Ambience" aria-label="Ambience" disabled>
         <svg class="icon-off" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="m16 9 5 6m0-6-5 6"/></svg>
         <svg class="icon-on" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
       </button>
       <button type="button" id="show-help" class="help-button" aria-haspopup="dialog" aria-controls="help-dialog">How to play</button>
-      <button type="button" id="show-works" class="help-button works-button" aria-haspopup="dialog" aria-controls="works-dialog" disabled>Works</button>
+      <button type="button" id="show-works" class="help-button works-button" aria-haspopup="dialog" aria-controls="works-dialog" disabled>Saved</button>
       <button type="button" id="photo" class="primary" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h3l1.5-2h5L16 7h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="btn-label">Photo</span></button>
     </div>
   </header>
@@ -165,7 +170,7 @@
   </dialog>
 
   <dialog id="works-dialog" class="help-dialog" aria-labelledby="works-title">
-    <div class="photo-heading"><h2 id="works-title">Your trees</h2><form method="dialog"><button class="close" aria-label="Close">×</button></form></div>
+    <div class="photo-heading"><h2 id="works-title">Saved Drafts</h2><form method="dialog"><button class="close" aria-label="Close">×</button></form></div>
     <div class="works-row">
       <label>Copy name <input type="text" maxlength="60" placeholder="e.g. Silver and blue"></label>
       <button type="button" data-work="copy">Save a copy</button>

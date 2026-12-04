@@ -204,12 +204,26 @@ function esc(s) {
   })[c]);
 }
 
+const IS_EMBEDDED = (() => {
+  try { return window.self !== window.top; } catch { return true; }
+})();
+const IN_PARENT_SITE = (() => {
+  try { return IS_EMBEDDED && /decomytree\.christmas/i.test(document.referrer || ''); } catch { return false; }
+})();
+const EXT_TARGET_ATTR = IS_EMBEDDED ? ' target="_blank" rel="noopener"' : '';
+
 function buildGiftUrl(params = {}) {
   const u = new URL('../gift/', import.meta.url);
   for (const [k, v] of Object.entries(params)) {
     if (v) u.searchParams.set(k, v);
   }
   return u.href;
+}
+
+function buildWorldTreeHref() {
+  return IN_PARENT_SITE
+    ? 'https://decomytree.christmas/world-tree'
+    : new URL('../world-tree/', import.meta.url).href;
 }
 
 function buildPricingUrl() {
@@ -413,10 +427,10 @@ export function createSocialController(ctx) {
           <div class="social-progress-track"><span style="width:${pct}%"></span></div>
         </div>
         <div class="social-hud-actions">
-          <button type="button" class="social-btn primary" data-hud="share">📲 Share</button>
+          <button type="button" class="social-btn primary" data-hud="share">📲 Share Tree</button>
           <button type="button" class="social-btn" data-hud="story">Story pic</button>
-          <button type="button" class="social-btn" data-hud="recovery">🔑 Owner key</button>
-          <a class="social-btn gold" href="${esc(buildGiftUrl({ tree: tr.id, from: tr.ownerName }))}">✨ 3D Gift</a>
+          <button type="button" class="social-btn" data-hud="recovery">🔑 Recovery PIN</button>
+          <a class="social-btn gold" href="${esc(buildGiftUrl({ tree: tr.id, from: tr.ownerName }))}"${EXT_TARGET_ATTR}>✨ 3D Gift</a>
           <button type="button" class="social-btn ghost" data-hud="solo">Studio</button>
         </div>
       `;
@@ -437,7 +451,7 @@ export function createSocialController(ctx) {
               ? `🎄 Hang a 3D ornament for ${esc(tr.ownerName)}`
               : '3/3 ornaments hung'}
           </button>
-          <button type="button" class="social-btn" data-hud="claim">🔑 I made this</button>
+          <button type="button" class="social-btn" data-hud="claim">🔑 Recover My Tree</button>
           <button type="button" class="social-btn ghost" data-hud="solo">Make mine</button>
         </div>
       `;
@@ -568,7 +582,7 @@ export function createSocialController(ctx) {
 
     openModal(`
       <div class="social-modal-head">
-        <h2>🎄 ${unlockRule ? `Create Your Share Link to Unlock ${esc(itemName(forUnlockKey))}` : 'Publish Your 3D Invite Tree'}</h2>
+        <h2>🎄 ${unlockRule ? `Create Your Share Link to Unlock ${esc(itemName(forUnlockKey))}` : 'Share Your 3D Tree'}</h2>
         <button type="button" class="social-close" data-close>×</button>
       </div>
       <p class="social-sub">
@@ -593,7 +607,7 @@ export function createSocialController(ctx) {
         </label>
         <label class="social-check">
           <input type="checkbox" name="isPublic" checked>
-          <span>List my tree in Top Trees so visitors can hang ornaments too (notes stay private)</span>
+          <span>List my tree in Find a Tree so visitors can hang ornaments too (notes stay private)</span>
         </label>
         <p class="social-error" id="create-tree-err" hidden></p>
         <div class="social-modal-foot">
@@ -778,7 +792,7 @@ export function createSocialController(ctx) {
               : '🔮 Turn Your 3D Tree Into a Crystal Snowglobe Gift'}</strong>
             <p>Free 3D preview. Unlock 1080p orbit video &amp; dedicated gift page with 30 Star Points (earned by sharing) or a one-time pass.</p>
           </div>
-          <a class="social-btn gold small" href="${esc(giftHref)}">Create →</a>
+          <a class="social-btn gold small" href="${esc(giftHref)}"${EXT_TARGET_ATTR}>Create →</a>
         </div>
       ` : ''}
     `);
@@ -1065,7 +1079,7 @@ export function createSocialController(ctx) {
           <strong>🔮 Surprise ${esc(friend.name)} with a 3D Snowglobe Gift?</strong>
           <p>Enclose a glowing 3D tree inside a rotating crystal snowglobe with their name engraved — free preview!</p>
         </div>
-        <a class="social-btn gold small" href="${esc(giftHref)}">Preview free →</a>
+        <a class="social-btn gold small" href="${esc(giftHref)}"${EXT_TARGET_ATTR}>Preview free →</a>
       </div>
       <div class="social-modal-foot">
         ${myTree ? `<button type="button" class="social-btn primary" data-go-mine="${esc(myTree.id)}">Visit my tree</button>` : ''}
@@ -1123,7 +1137,7 @@ export function createSocialController(ctx) {
 
     openModal(`
       <div class="social-modal-head">
-        <h2>🔑 Owner Key & Settings</h2>
+        <h2>🔑 Recovery PIN &amp; Settings</h2>
         <button type="button" class="social-close" data-close>×</button>
       </div>
       <p class="social-sub">
@@ -1147,7 +1161,7 @@ export function createSocialController(ctx) {
         </label>
         <label class="social-check">
           <input type="checkbox" name="isPublic" ${tr.isPublic ? 'checked' : ''}>
-          <span>Show my tree in Top Trees</span>
+          <span>Show my tree in Find a Tree</span>
         </label>
         <p class="social-flash" id="owner-save-msg" hidden></p>
         <div class="social-modal-foot">
@@ -1194,7 +1208,7 @@ export function createSocialController(ctx) {
     if (!tr) return;
     openModal(`
       <div class="social-modal-head">
-        <h2>🔑 Restore Owner Access</h2>
+        <h2>🔑 Recover My Tree</h2>
         <button type="button" class="social-close" data-close>×</button>
       </div>
       <p class="social-sub">
@@ -1251,7 +1265,7 @@ export function createSocialController(ctx) {
 
     openModal(`
       <div class="social-modal-head">
-        <h2>🔥 Top 3D Trees &amp; Story Code</h2>
+        <h2>🔍 Find a Tree</h2>
         <button type="button" class="social-close" data-close>×</button>
       </div>
 
@@ -1262,7 +1276,7 @@ export function createSocialController(ctx) {
       <p class="social-error" id="code-lookup-err" hidden></p>
 
       ${mine.length ? `
-        <h3 class="social-section-title">🌲 My 3D Trees</h3>
+        <h3 class="social-section-title">🌲 My Shared Trees</h3>
         <div class="social-list">
           ${mine.map(t => `
             <button type="button" class="social-list-item" data-jump-tree="${esc(t.id)}">
@@ -1273,9 +1287,9 @@ export function createSocialController(ctx) {
         </div>
       ` : ''}
 
-      <h3 class="social-section-title">🏆 Top Trees This Season (tap to decorate)</h3>
+      <h3 class="social-section-title">🏆 Popular Trees (tap to decorate)</h3>
       <div class="social-list" id="top-trees-list">
-        <p class="social-sub">Loading top trees…</p>
+        <p class="social-sub">Loading popular trees…</p>
       </div>
 
       ${sent.length ? `
@@ -1295,15 +1309,15 @@ export function createSocialController(ctx) {
       <div class="social-occasions">
         <span class="social-occasions-label">✨ More 3D Social Experiences</span>
         <div class="social-occasions-grid">
-          <a class="social-occasion-card" href="${esc(buildGiftUrl({ src: 'discover' }))}">
+          <a class="social-occasion-card" href="${esc(buildGiftUrl({ src: 'discover' }))}"${EXT_TARGET_ATTR}>
             <strong>🔮 3D Crystal Snowglobe</strong>
             <small>1080p 3D orbit video gift</small>
           </a>
-          <a class="social-occasion-card" href="${esc(new URL('../world-tree/', import.meta.url).href)}">
+          <a class="social-occasion-card" href="${esc(buildWorldTreeHref())}"${IN_PARENT_SITE ? ' target="_top"' : ''}>
             <strong>🌍 10,000-Spot World Tree</strong>
             <small>Global shared 3D giant tree</small>
           </a>
-          <a class="social-occasion-card" href="${esc(buildPricingUrl())}">
+          <a class="social-occasion-card" href="${esc(buildPricingUrl())}"${EXT_TARGET_ATTR}>
             <strong>⭐ Star Points &amp; Pricing</strong>
             <small>Earn free via shares or 1-time</small>
           </a>
